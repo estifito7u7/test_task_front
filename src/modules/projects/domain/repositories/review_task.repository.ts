@@ -1,0 +1,17 @@
+
+import { AxiosResponse } from "axios";
+import {ReviewHistoryModel, ReviewTaskSendModel, ReviewTasksResponse } from "../models/ReviewTasksModel";
+import { FilesModel } from "../models/FIlesModel";
+
+
+
+export interface ReviewTaskRepository {
+	getReviewTasks(id:number): Promise<ReviewTasksResponse>;
+	getReviewHistoryTasks(id:number): Promise<ReviewHistoryModel[]>;
+	getReviewHistoryTask(project_id: number ,id:number): Promise<ReviewHistoryModel>;
+	getAllfilesByProject(project_id: number ): Promise<FilesModel[]>;
+	postReviewHistoryTasks(id:number , data:ReviewHistoryModel): Promise<ReviewHistoryModel>;
+	postReviewTask( data:ReviewTaskSendModel): Promise<ReviewTaskSendModel>;
+	putReviewHistoryTasks(id:number, data:ReviewHistoryModel) : Promise<ReviewHistoryModel>;
+	deleteReviewHistoryTasks(id:number): Promise<AxiosResponse>;
+}

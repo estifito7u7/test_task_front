@@ -1,0 +1,165 @@
+{
+  "login": {
+    "title": "Organiza tus tareas y proyectos de forma eficiente",
+    "logoAlt": "Icono TestTask Kanban",
+    "resetPassword": "Restablecer contraseña",
+    "email": "Email",
+    "password": "Contraseña",
+    "rememberMe": "Recordarme",
+    "submit": "Ingresar",
+    "or": "O",
+    "noAccount": "¿No tienes una cuenta?",
+    "register": "Regístrate",
+    "forgotPassword": "¿Olvidaste tu contraseña?",
+    "validation": {
+      "emailRequired": "Email es requerido",
+      "passwordRequired": "Contraseña es requerida"
+    },
+    "errors": {
+      "general": "Error al iniciar sesión",
+      "google": "Error al iniciar sesión con Google"
+    }
+  },
+  "register": {
+    "createAccount": "Crea tu cuenta y comienza a organizar tus proyectos",
+    "alreadyHaveAccount": "¿Ya tienes una cuenta?",
+    "login": "Iniciar sesión",
+    "fields": {
+      "firstName": "Nombre",
+      "lastName": "Apellido",
+      "email": "Email",
+      "password": "Contraseña",
+      "rePassword": "Confirmar Contraseña",
+      "photo": "Subir foto de perfil"
+    },
+    "buttons": {
+      "submit": "Registrarse",
+      "uploadPhoto": "Subir foto de perfil"
+    },
+
+    "success": {
+      "registered": "Registro exitoso"
+    },
+    "errors": {
+      "general": "Error al registrarse"
+    }
+  },
+
+  "passwordReset": {
+    "title": "Recuperar contraseña",
+    "fields": {
+      "email": "Correo electrónico"
+    },
+    "buttons": {
+      "submit": "Enviar enlace"
+    },
+    "messages": {
+      "success": "Se envió un enlace de recuperación a tu correo.",
+      "error": "Hubo un error al enviar el correo.",
+      "errorNotFound": "El correo no existe"
+    }
+  },
+  "resetPassword": {
+    "title": "Restablecer contraseña",
+    "messages": {
+      "success": "Contraseña restablecida correctamente",
+      "error": "Hubo un error al restablecer la contraseña",
+      "invalidToken": "Enlace inválido o expirado",
+      "patternError": "La contraseña debe tener al menos 8 caracteres, una mayúscula, una minúscula y un número."
+    },
+    "fields": {
+      "password": "Nueva contraseña",
+      "confirmPassword": "Confirmar contraseña"
+    },
+    "buttons": {
+      "submit": "Restablecer contraseña"
+    }
+  },
+
+  "activation": {
+    "title": "Activar Cuenta",
+    "buttons": {
+      "activate": "Activar",
+      "resend": "Reenviar Código",
+      "resendTimer": "Reenviar en {time}"
+    },
+    "messages": {
+      "success": "Cuenta activada correctamente",
+      "invalidCode": "Código incorrecto. Intentos restantes: {attempts}",
+      "attemptsLeft": "Intentos restantes: {attempts}",
+      "attemptsExceeded": "❌ Has agotado tus intentos",
+      "codeResent": "Código reenviado. Revisa tu correo",
+      "resendError": "No se pudo reenviar el código",
+      "sentTo": "Hemos enviado un código de activación a"
+    }
+  },
+
+   "templates": {
+    "title": "Plantillas",
+    "tabs": {
+      "myTemplates": "Mis Plantillas",
+      "publicTemplates": "Plantillas Públicos"
+    },
+    "searchPlaceholder": "Buscar plantillas...",
+    "noTemplates": "No tienes plantillas.",
+    "noPublicTemplates": "No hay plantillas públicos.",
+    "menu": {
+      "settings": "Opciones",
+      "edit": "Editar",
+      "delete": "Eliminar",
+      "publish": "Publicar",
+      "unpublish": "Quitar publicación",
+      "import": "Importar"
+    },
+    "previewTitle": "Preview del Plantilla {{name}}",
+    "loading": "Cargando plantillas...",
+    "errorLoading": "Error cargando plantillas",
+    "form": {
+      "title": {
+        "add": "Agregar Plantilla",
+        "edit": "Editar Plantilla"
+      },
+      "fields": {
+        "name": "Nombre",
+        "description": "Descripción",
+        "image": "Subir imagen",
+        "preview": "Previsualización"
+      },
+      "buttons": {
+        "submitAdd": "Agregar",
+        "submitUpdate": "Actualizar"
+      },
+      "validation": {
+        "nameRequired": "El nombre es requerido",
+        "descriptionRequired": "La descripción es requerida"
+      },
+      "notifications": {
+        "successAdd": "Se agregó correctamente",
+        "successUpdate": "Se actualizó correctamente",
+        "errorAdd": "Error al agregar plantilla",
+        "errorUpdate": "Error al actualizar plantilla"
+      }
+    }
+  },
+
+  "validates": {
+    "required_validate": "{{field}} es obligatorio",
+    "email_validate": "{_field_} debe ser un correo electrónico válido",
+    "confirmed_validate": "La confirmación de {_field_} no coincide",
+    "length_validate": "{_field_} debe tener {longitud} caracteres",
+    "password_validate_format": "{_field_} necesita 1 mayúscula, 1 minúscula, 1 número y debe tener entre 8 y 16 caracteres",
+    "password_validate": "La confirmación de {_field_} no coincide",
+    "numeric_validate": "Debe ser un número válido",
+    "integer_validate": "Debe ser un número entero válido",
+    "alpha_validate": "{_field_} solo debe estar alfabético",
+    "alpha_num_validate": "{_field_} solo debe ser alfanumérico",
+    "alpha_dash_validate": "Uno o más caracteres no son válidos",
+    "alpha_spaces_validate": "{_field_} solo se permiten espacios alfabéticos",
+    "minmax_validate": "{_field_} debe tener un mínimo de {min} caracteres y un máximo de {max} caracteres",
+    "minValue_validate": "{_field_} debe ser un número mayor que {min}",
+    "maxValue_validate": "{_field_} debe ser un número menor que {max}",
+    "between_date_validate": "{_field_} debe tener una fecha válida",
+    "min_validate": "{_field_} debe tener más de {longitud} caracteres",
+    "max_validate": "{_field_} debe tener menos de {longitud} caracteres"
+  }
+}

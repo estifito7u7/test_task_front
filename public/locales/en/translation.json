@@ -1,0 +1,165 @@
+{
+  "login": {
+    "title": "Organize your tasks and projects efficiently",
+    "logoAlt": "TestTask Kanban Icon",
+    "resetPassword": "Reset Password",
+    "email": "Email",
+    "password": "Password",
+    "rememberMe": "Remember me",
+    "submit": "Login",
+    "or": "Or",
+    "noAccount": "Don't have an account?",
+    "register": "Register",
+    "forgotPassword": "Forgot your password?",
+    "validation": {
+      "emailRequired": "Email is required",
+      "passwordRequired": "Password is required"
+    },
+    "errors": {
+      "general": "Error logging in",
+      "google": "Error logging in with Google"
+    }
+  },
+  "register": {
+    "createAccount": "Create your account and start organizing your projects",
+    "alreadyHaveAccount": "Already have an account?",
+    "login": "Login",
+    "fields": {
+      "firstName": "First name",
+      "lastName": "Last name",
+      "email": "Email",
+      "password": "Password",
+      "rePassword": "Confirm password",
+      "photo": "Upload profile picture"
+    },
+    "buttons": {
+      "submit": "Register",
+      "uploadPhoto": "Upload profile picture"
+    },
+
+    "success": {
+      "registered": "Registration successful"
+    },
+    "errors": {
+      "general": "Registration failed"
+    }
+  },
+
+  "passwordReset": {
+    "title": "Reset Password",
+    "fields": {
+      "email": "Email"
+    },
+    "buttons": {
+      "submit": "Send Link"
+    },
+    "messages": {
+      "success": "A recovery link has been sent to your email.",
+      "error": "There was an error sending the email.",
+      "errorNotFound": "Email does not exist"
+    }
+  },
+  "resetPassword": {
+    "title": "Reset Password",
+    "messages": {
+      "success": "Password reset successfully",
+      "error": "There was an error resetting the password",
+      "invalidToken": "Invalid or expired link",
+      "patternError": "Password must be at least 8 characters long, include one uppercase letter, one lowercase letter, and one number."
+    },
+    "fields": {
+      "password": "New Password",
+      "confirmPassword": "Confirm Password"
+    },
+    "buttons": {
+      "submit": "Reset Password"
+    }
+  },
+
+  "activation": {
+    "title": "Activate Account",
+    "buttons": {
+      "activate": "Activate",
+      "resend": "Resend Code",
+      "resendTimer": "Resend in {time}"
+    },
+    "messages": {
+      "success": "Account successfully activated",
+      "invalidCode": "Incorrect code. Attempts left: {attempts}",
+      "attemptsLeft": "Attempts remaining: {attempts}",
+      "attemptsExceeded": "❌ You have exhausted your attempts",
+      "codeResent": "Code resent. Check your email",
+      "resendError": "Could not resend the code",
+      "sentTo": "We have sent an activation code to"
+    }
+  },
+
+  "templates": {
+    "title": "Templates",
+    "tabs": {
+      "myTemplates": "My Templates",
+      "publicTemplates": "Public Templates"
+    },
+    "searchPlaceholder": "Search templates...",
+    "noTemplates": "You have no templates.",
+    "noPublicTemplates": "No public templates available.",
+    "menu": {
+      "settings": "Options",
+      "edit": "Edit",
+      "delete": "Delete",
+      "publish": "Publish",
+      "unpublish": "Unpublish",
+      "import": "Import"
+    },
+    "previewTitle": "Template Preview {{name}}",
+    "loading": "Loading templates...",
+    "errorLoading": "Error loading templates",
+    "form": {
+      "title": {
+        "add": "Add Template",
+        "edit": "Edit Template"
+      },
+      "fields": {
+        "name": "Name",
+        "description": "Description",
+        "image": "Upload Image",
+        "preview": "Preview"
+      },
+      "buttons": {
+        "submitAdd": "Add",
+        "submitUpdate": "Update"
+      },
+      "validation": {
+        "nameRequired": "Name is required",
+        "descriptionRequired": "Description is required"
+      },
+      "notifications": {
+        "successAdd": "Template added successfully",
+        "successUpdate": "Template updated successfully",
+        "errorAdd": "Error adding template",
+        "errorUpdate": "Error updating template"
+      }
+    }
+  },
+
+  "validates": {
+    "required_validate": "{{field}} is required",
+    "email_validate": "{_field_} must be a valid email address",
+    "confirmed_validate": "{_field_} confirmation does not match",
+    "length_validate": "{_field_} must be {longitud} characters long",
+    "password_validate_format": "{_field_} must contain 1 uppercase, 1 lowercase, 1 number and be between 8 and 16 characters",
+    "password_validate": "{_field_} confirmation does not match",
+    "numeric_validate": "Must be a valid number",
+    "integer_validate": "Must be a valid integer",
+    "alpha_validate": "{_field_} must contain only alphabetic characters",
+    "alpha_num_validate": "{_field_} must be alphanumeric",
+    "alpha_dash_validate": "One or more characters are not valid",
+    "alpha_spaces_validate": "{_field_} may only contain alphabetic characters and spaces",
+    "minmax_validate": "{_field_} must have a minimum of {min} characters and a maximum of {max} characters",
+    "minValue_validate": "{_field_} must be greater than {min}",
+    "maxValue_validate": "{_field_} must be less than {max}",
+    "between_date_validate": "{_field_} must be a valid date",
+    "min_validate": "{_field_} must have more than {longitud} characters",
+    "max_validate": "{_field_} must have less than {longitud} characters"
+  }
+}
