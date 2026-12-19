@@ -13,7 +13,6 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import CommentIcon from '@mui/icons-material/Comment';
 import AddCommentIcon from "@mui/icons-material/AddComment";
 import AttachFileIcon from "@mui/icons-material/AttachFile";
 import EditIcon from "@mui/icons-material/Edit";
@@ -22,8 +21,11 @@ import { useSelector } from "react-redux";
 import { RootState } from "@/main/store/store";
 import { EvidenceModel } from "@/modules/projects/domain/models/EvidenceModel";
 import { TaskModel } from "@/modules/projects/domain/models/TaskModel";
-import { UserModel } from "@/modules/authentification/domain/models/UserModel";
-import CommentsService from "@/modules/projects/application/services/CommentsService";
+import CommentsService from "@/modules/projects/composition/commentsService";
+import {
+  countCommentTree,
+  hydrateCommentThreads,
+} from "../../utils/comments/commentTree";
 
 interface Props {
   task: TaskModel;
@@ -35,24 +37,6 @@ interface Props {
   isAssigned: boolean;
 }
 
-export interface Comment {
-  id: number;
-  evidence: number;
-  user: UserModel;
-  text: string;
-  parent: number | null;
-  created_at: string;
-  updated_at?: string;
-  replies: Comment[];
-  reactions: Reaction[];
-}
-
-export interface Reaction {
-  id: number;
-  type: "like" | "dislike";
-  user: string;
-}
-
 const EvidenceCard = ({
   evidence,
   handleDelete,
@@ -62,18 +46,35 @@ const EvidenceCard = ({
   isAssigned,
   task,
 }: Props) => {
-  const [comments, setComments] = useState<Comment[]>([]);
+  const [commentCount, setCommentCount] = useState(
+    evidence.comments_count || 0,
+  );
   const user = useSelector((state: RootState) => state.auth.user);
 
-  const getComments = async () => {
-    if (!evidence?.id) return;
-    const res = await CommentsService.getComments(evidence.id);
-    setComments(res.results);
-  };
-
   useEffect(() => {
-    getComments();
-  }, [evidence?.id]);
+    if (typeof evidence.comments_count === "number") {
+      setCommentCount(evidence.comments_count);
+      return;
+    }
+
+    let cancelled = false;
+    const loadCommentCount = async () => {
+      if (!evidence.id) return;
+      try {
+        const roots = await CommentsService.getComments(evidence.id);
+        const threads = await hydrateCommentThreads(roots, (commentId) =>
+          CommentsService.getCommentsReplies(commentId),
+        );
+        if (!cancelled) setCommentCount(countCommentTree(threads));
+      } catch {
+        if (!cancelled) setCommentCount(0);
+      }
+    };
+    void loadCommentCount();
+    return () => {
+      cancelled = true;
+    };
+  }, [evidence.comments_count, evidence.id]);
 
   const isEditable =
     (isAssigned || task.in_charge?.id === user?.id) && task.active === true;
@@ -100,7 +101,6 @@ const EvidenceCard = ({
         },
       }}
     >
-      {/* Encabezado con acciones */}
       <CardHeader
         sx={{
           py: 2,
@@ -111,46 +111,49 @@ const EvidenceCard = ({
         }}
         action={
           <Box display="flex" alignItems="center" gap={0.5} flexWrap="nowrap">
-            {/* Comentarios */}
-            <Tooltip title="Ver comentarios" arrow>
-              <IconButton
-                aria-label="comments"
-                color="default"
-                size="small"
-                disabled={!isEditable}
-                onClick={() => handleOpenComments(evidence)}
-              >
-                {/* {comments.length ? (
-                  <Badge badgeContent={comments.length} color="primary" max={99}>
-                    <CommentIcon fontSize="small" />
-                  </Badge>
-                ) : (
-                  <AddCommentIcon fontSize="small" />
-                )} */}
-
-                      <AddCommentIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-
-            {/* Archivos */}
-            {evidence.is_files && (
-              <Tooltip title="Ver archivos" arrow>
+            <Tooltip
+              title={`${commentCount} ${commentCount === 1 ? "mensaje" : "mensajes"}`}
+              arrow
+            >
+              <span>
                 <IconButton
-                  aria-label="files"
+                  aria-label={`Abrir comentarios. ${commentCount} ${commentCount === 1 ? "mensaje" : "mensajes"}`}
                   color="default"
                   size="small"
                   disabled={!isEditable}
-                  onClick={() => handleOpenFiles(evidence)}
+                  onClick={() => handleOpenComments(evidence)}
                 >
-                  <AttachFileIcon fontSize="small" />
+                  <Badge
+                    badgeContent={commentCount}
+                    color="primary"
+                    max={999}
+                    showZero
+                  >
+                    <AddCommentIcon fontSize="small" />
+                  </Badge>
                 </IconButton>
+              </span>
+            </Tooltip>
+
+            {evidence.is_files && (
+              <Tooltip title="Ver archivos" arrow>
+                <span>
+                  <IconButton
+                    aria-label="Abrir archivos de la evidencia"
+                    color="default"
+                    size="small"
+                    disabled={!isEditable}
+                    onClick={() => handleOpenFiles(evidence)}
+                  >
+                    <AttachFileIcon fontSize="small" />
+                  </IconButton>
+                </span>
               </Tooltip>
             )}
           </Box>
         }
       />
 
-      {/* Contenido */}
       <CardContent
         sx={{
           pt: 0.5,
@@ -175,14 +178,9 @@ const EvidenceCard = ({
 
         <Divider sx={{ my: 1.5 }} />
 
-        {/* Botones de acción */}
         <CardActions
           disableSpacing
-          sx={{
-            p: 0,
-            display: "flex",
-            justifyContent: "center",
-          }}
+          sx={{ p: 0, display: "flex", justifyContent: "center" }}
         >
           <ButtonGroup
             variant="contained"
@@ -190,7 +188,7 @@ const EvidenceCard = ({
               borderRadius: 2,
               overflow: "hidden",
               flexWrap: "nowrap",
-              width:"100%"
+              width: "100%",
             }}
           >
             <Button

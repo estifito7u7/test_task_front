@@ -19,9 +19,7 @@ class EventBus {
   }
 
   off<K extends EventName>(event: K, handler: EventHandler<AppEventMap[K]>) {
-    this.events
-      .get(event)
-      ?.delete(handler as unknown as EventHandler<unknown>);
+    this.events.get(event)?.delete(handler as unknown as EventHandler<unknown>);
   }
 
   emit<K extends EventName>(event: K, payload: AppEventMap[K]) {

@@ -1,3 +1,4 @@
+import AppForm from "@/core/ui/components/AppForm";
 import {
   Button,
   TextField,
@@ -9,11 +10,11 @@ import {
   MenuItem,
   Paper,
   Divider,
-  Avatar,
   useTheme,
   Alert,
   Tooltip,
   IconButton,
+  ButtonBase,
 } from "@mui/material";
 import GroupIcon from "@mui/icons-material/Group";
 import {
@@ -24,34 +25,43 @@ import {
 } from "@hello-pangea/dnd";
 import * as yup from "yup";
 import { Formik, FormikHelpers } from "formik";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ProjectModel } from "@/modules/projects/domain/models/ProjectModel";
-import projectService from "@/modules/projects/application/services/ProjectService";
+import projectService from "@/modules/projects/composition/projectService";
 import { notify } from "@/core/ui/components/NotifyToast";
 import { useSelector } from "react-redux";
 import { RootState } from "@/main/store/store";
-import usersService from "@/modules/projects/application/services/UsersService";
+import usersService from "@/modules/projects/composition/usersService";
 import { UserModel } from "@/modules/authentification/domain/models/UserModel";
 import { isEmptyObject } from "@/core/utils/EmptyObject";
 import MultiInputGroup from "@/core/ui/components/MultiInputTag";
 import { t } from "i18next";
 import { TagModel } from "@/modules/projects/domain/models/TagModel";
-import tagsService from "@/modules/projects/application/services/TagsService";
-import templatesService from "@/modules/templates/application/services/TemplatesService";
+import tagsService from "@/modules/projects/composition/tagsService";
+import templatesService from "@/modules/templates/composition/templatesService";
 import { TemplateModel } from "@/modules/templates/domain/models/TemplateModel";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import Http from "@/core/api/Http";
+import { isAxiosError } from "axios";
+import { useWebSocket } from "@/core/websocket/useWebSocket";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
 import { DateTimePicker } from "@mui/x-date-pickers";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import dayjs from "dayjs";
 import { convertToBase64 } from "@/core/utils/convertToBase64";
-import { urlToBase64 } from "@/core/utils/coverttoUrlBase64";
+import { blobToBase64 } from "@/core/utils/coverttoUrlBase64";
+import { fetchProtectedBlob } from "@/core/ui/hooks/useProtectedImage";
+import ProtectedAvatar from "@/core/ui/components/ProtectedAvatar";
 import SettingsIcon from "@mui/icons-material/Settings";
 import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
 import SaveIcon from "@mui/icons-material/Save";
 import { GroupModel } from "@/modules/projects/domain/models/GroupModel";
-import ModalImportGroup from "../Modal/ModalImportGroup";
+import ModalImportGroup from "../modals/ModalImportGroup";
+import {
+  IMAGE_FILE_ACCEPT,
+  validateImageUpload,
+} from "@/core/utils/imageUploadValidation";
+import { COSTA_RICA_TIMEZONE, dayjsInCostaRica } from "@/core/utils/dateTime";
 
 interface Props {
   handleRefreshData: () => void;
@@ -90,7 +100,7 @@ const ProjectForm = ({
   project,
   handleWidthModel,
 }: Props) => {
-  const { user } = useSelector((state: RootState) => state.auth);
+  const { user, access } = useSelector((state: RootState) => state.auth);
   const title = isEmptyObject(project) ? "Crear Proyecto" : "Editar Proyecto";
   const [showPermissionsGrid, setShowPermissionsGrid] = useState(false);
   const [users, setUsers] = useState<UserModel[]>([]);
@@ -98,11 +108,26 @@ const ProjectForm = ({
   const [tags, setTags] = useState<TagModel[]>([]);
   const [selectedUsers, setSelectedUsers] = useState<UserModel[]>([]);
   const [invitedUsers, setInvitedUsers] = useState<UserModel[]>([]);
+  const displayedUsers = useMemo(
+    () => [
+      ...new Map(
+        [...selectedUsers, ...invitedUsers].map((member) => [
+          member.id,
+          member,
+        ]),
+      ).values(),
+    ],
+    [selectedUsers, invitedUsers],
+  );
   const [generatedCode] = useState(generateCode());
+  const invitationCode = isEmptyObject(project)
+    ? generatedCode
+    : project.code || generatedCode;
   const [selectedUserId, setSelectedUserId] = useState<number>();
   const [activeBUtton, setActiveButon] = useState<boolean>(true);
 
   const [openGroupImport, setOpenGroupImport] = useState(false);
+  const [photoUploadError, setPhotoUploadError] = useState("");
   const [myGroups, setMyGroups] = useState<GroupModel[]>([]); // tipo Group de tu modelo
 
   const [userPermissions, setUserPermissions] = useState<{
@@ -201,7 +226,7 @@ const ProjectForm = ({
     try {
       if (project.id) {
         const tags = await tagsService.getTags(project.id);
-        setTags(tags.results);
+        setTags(tags);
       }
     } catch {
       notify.error("Error al cargar tags");
@@ -219,16 +244,74 @@ const ProjectForm = ({
     }
   };
 
-  const fetchInvitedUsers = async (code: string) => {
+  const fetchInvitedUsers = async (code: string, silent = false) => {
+    if (!code.trim()) {
+      setInvitedUsers([]);
+      return;
+    }
     try {
-      const invited = await Http.get(
-        "http://127.0.0.1:8000/api/projects/invitations/",
-        { params: { code } },
-      );
-
-      setInvitedUsers(invited.data.users);
-    } catch {
-      notify.error("Error al cargar usuarios invitados por código");
+      const invited = await Http.get<unknown>("api/projects/invitations/", {
+        params: { code },
+      });
+      const payload = invited.data as
+        | {
+            users?: unknown[];
+            members?: unknown[];
+            participants?: unknown[];
+            user_ids?: unknown[];
+            results?: unknown[];
+            invited_users?: unknown[];
+            invitations?: unknown[];
+          }
+        | unknown[]
+        | null;
+      const records = Array.isArray(payload)
+        ? payload
+        : payload && typeof payload === "object"
+          ? (payload.users ??
+            payload.members ??
+            payload.participants ??
+            payload.user_ids ??
+            payload.invited_users ??
+            payload.invitations ??
+            payload.results ??
+            ("data" in payload && Array.isArray(payload.data)
+              ? payload.data
+              : []))
+          : [];
+      const normalizedUsers = records
+        .map((record) =>
+          typeof record === "number" || typeof record === "string"
+            ? users.find((candidate) => candidate.id === Number(record))
+            : record,
+        )
+        .map((record) =>
+          record && typeof record === "object"
+            ? "user" in record
+              ? record.user
+              : "user_detail" in record
+                ? record.user_detail
+                : "member" in record
+                  ? record.member
+                  : record
+            : record,
+        )
+        .map((record) => {
+          if (!record || typeof record !== "object" || !("id" in record))
+            return null;
+          const id = Number(record.id);
+          return Number.isFinite(id) ? ({ ...record, id } as UserModel) : null;
+        })
+        .filter((record): record is UserModel => record !== null);
+      setInvitedUsers(normalizedUsers);
+    } catch (error) {
+      // A new invitation code may not have a stored invitation yet.
+      if (isAxiosError(error) && error.response?.status === 404) {
+        setInvitedUsers([]);
+        return;
+      }
+      if (!silent)
+        notify.error("Error al cargar usuarios invitados por código");
     }
   };
 
@@ -252,7 +335,10 @@ const ProjectForm = ({
 
   const handlePost = async (values: ProjectModel) => {
     try {
-      await projectService.postProject(values);
+      await projectService.postProject({
+        ...values,
+        name: values.name?.trim() ?? "",
+      });
       notify.success("Proyecto creado correctamente");
       handleRefreshData();
     } catch {
@@ -286,7 +372,8 @@ const ProjectForm = ({
   ) => {
     const dataToSend = {
       ...values,
-      permissions_input: selectedUsers.map((user) => ({
+      assign: displayedUsers.map((member) => member.id),
+      permissions_input: displayedUsers.map((user) => ({
         user: user.id,
         permissions: userPermissions[user.id] || [],
       })),
@@ -309,7 +396,7 @@ const ProjectForm = ({
     handleWidthModel(showPermissionsGrid);
   }, [showPermissionsGrid]);
 
-  // 👉 Para proyecto nuevo: asignar permisos al usuario actual
+  // Asigna permisos al usuario actual al crear el proyecto.
   useEffect(() => {
     if (!isEmptyObject(project)) return;
     if (!user?.id) return;
@@ -357,42 +444,55 @@ const ProjectForm = ({
   }, []);
 
   useEffect(() => {
-    if (!generatedCode) return;
+    if (!invitationCode) return;
+    void fetchInvitedUsers(invitationCode, true);
+    const syncTimer = window.setInterval(() => {
+      void fetchInvitedUsers(invitationCode, true);
+    }, 3000);
+    return () => window.clearInterval(syncTimer);
+  }, [invitationCode]);
 
-    const ws = new WebSocket(
-      `ws://127.0.0.1:8000/ws/invitations/${generatedCode}/`,
-    );
-
-    ws.onopen = () => {
-      console.log("🔌 Conectado al WebSocket de invitaciones");
-    };
-
-    ws.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        console.log("📩 Mensaje recibido:", data);
-
-        if (data.type === "invitation_update") {
-          // 👉 Cuando llegue una actualización, recargar los usuarios invitados
-          fetchInvitedUsers(generatedCode);
+  useWebSocket(
+    invitationCode ? `/ws/invitations/${invitationCode}/` : null,
+    access,
+    (data) => {
+      const eventUser =
+        data.user ??
+        data.invited_user ??
+        data.invitation?.user ??
+        (data.id != null && (data.first_name || data.email) ? data : null);
+      if (eventUser && typeof eventUser === "object" && "id" in eventUser) {
+        const id = Number(eventUser.id);
+        if (Number.isFinite(id)) {
+          setInvitedUsers((previous) =>
+            previous.some((item) => item.id === id)
+              ? previous
+              : [...previous, { ...eventUser, id } as UserModel],
+          );
         }
-      } catch (err) {
-        console.error("❌ Error procesando mensaje WS:", err);
       }
-    };
+      if (data.type === "invitation_update" || data.type === "resync") {
+        void fetchInvitedUsers(invitationCode, true);
+      }
+    },
+  );
 
-    ws.onerror = (error) => {
-      console.error("⚠️ Error en WebSocket:", error);
-    };
-
-    ws.onclose = () => {
-      console.log("❌ WebSocket cerrado");
-    };
-
-    return () => {
-      ws.close();
-    };
-  }, [generatedCode]);
+  useEffect(() => {
+    if (!invitedUsers.length) return;
+    setSelectedUsers((previous) => {
+      const ids = new Set(previous.map((item) => item.id));
+      const additions = invitedUsers.filter((item) => !ids.has(item.id));
+      return additions.length ? [...previous, ...additions] : previous;
+    });
+    setUserPermissions((previous) => {
+      const next = { ...previous };
+      invitedUsers.forEach((item) => {
+        if (item.id != null && !next[item.id])
+          next[item.id] = [...DEFAULT_PERMISSIONS];
+      });
+      return next;
+    });
+  }, [invitedUsers]);
 
   return (
     <Box sx={{ width: "100%" }}>
@@ -411,16 +511,15 @@ const ProjectForm = ({
 
               const loadPhotoBase64 = async () => {
                 try {
-                  const matchedUsers = users.filter((u) =>
-                    project.assign?.includes(u.id),
-                  );
-
                   if (project.photo) {
-                    const base64 = await urlToBase64(project.photo!);
-                    formik.setFieldValue("photo", base64);
+                    // La foto vive en /media/ y exige Authorization: se descarga autenticada.
+                    const blob = await fetchProtectedBlob(project.photo);
+                    if (blob) {
+                      const base64 = await blobToBase64(blob);
+                      formik.setFieldValue("photo", base64);
+                    }
                   }
 
-                  setSelectedUsers(matchedUsers);
                   formik.setFieldValue("tags", tags);
                 } catch (error) {
                   console.error("Error convirtiendo URL a base64:", error);
@@ -429,16 +528,24 @@ const ProjectForm = ({
 
               loadPhotoBase64();
 
-              setSelectedUsers(matchedUsers);
+              setSelectedUsers([
+                ...new Map(
+                  [...matchedUsers, ...invitedUsers].map((member) => [
+                    member.id,
+                    member,
+                  ]),
+                ).values(),
+              ]);
               formik.setFieldValue("tags", tags);
             } else {
               if (user && users.length > 0) {
                 const current = users.find((u) => u.id === user.id);
-                if (
-                  current &&
-                  !selectedUsers.some((u) => u.id === current.id)
-                ) {
-                  setSelectedUsers([current]);
+                if (current) {
+                  setSelectedUsers((previous) =>
+                    previous.some((u) => u.id === current.id)
+                      ? previous
+                      : [current, ...previous],
+                  );
                 }
               }
             }
@@ -455,46 +562,35 @@ const ProjectForm = ({
 
           useEffect(() => {
             if (!formik.values.start_date) {
-              const now = dayjs().toISOString();
+              const now = dayjs().tz(COSTA_RICA_TIMEZONE).toISOString();
               formik.setFieldValue("start_date", now);
             }
           }, [formik.values.start_date]);
           useEffect(() => {
-            if (isEmptyObject(project)) {
-              if (!Array.isArray(invitedUsers)) return;
-              setSelectedUsers((prevSelected) => {
-                const combined = [...prevSelected];
-                invitedUsers.forEach((invUser) => {
-                  if (!combined.some((u) => u.id === invUser.id)) {
-                    combined.push(invUser);
-                  }
-                });
-                formik.setFieldValue(
-                  "assign",
-                  combined.map((u) => u.id),
-                );
-                return combined;
-              });
-            }
-          }, [invitedUsers]);
-
-          useEffect(() => {
             formik.setFieldValue(
               "assign",
-              selectedUsers.map((u) => u.id),
+              displayedUsers.map((u) => u.id),
             );
-          }, [selectedUsers]);
+          }, [displayedUsers]);
           const handleFileChange = async (
             event: React.ChangeEvent<HTMLInputElement>,
           ) => {
             if (event.target.files && event.target.files.length > 0) {
               const file = event.target.files[0];
+              event.target.value = "";
+              const validationError = validateImageUpload(file);
+              if (validationError) {
+                setPhotoUploadError(validationError);
+                return;
+              }
 
               try {
                 const fileBase64 = await convertToBase64(file);
-                formik.setFieldValue("photo", fileBase64);
+                setPhotoUploadError("");
+                void formik.setFieldValue("photo", fileBase64, true);
               } catch (error) {
                 console.error("Error al convertir a base64:", error);
+                setPhotoUploadError("No se pudo leer la imagen seleccionada.");
               }
             }
           };
@@ -539,344 +635,417 @@ const ProjectForm = ({
           };
 
           return (
-            <form onSubmit={formik.handleSubmit}>
-              <Typography
-                variant="h5"
-                mb={3}
-                textAlign="center"
-                fontWeight={600}
-                color="primary"
+            <AppForm
+              onSubmit={formik.handleSubmit}
+              sx={{
+                "& .project-main-panel": {
+                  border: "1px solid",
+                  borderColor: "divider",
+                  borderRadius: 3,
+                  p: { xs: 2, md: 3 },
+                  bgcolor: "background.paper",
+                },
+                "& .MuiTypography-h6": {
+                  fontSize: 17,
+                  letterSpacing: "-.02em",
+                },
+              }}
+            >
+              <Box
+                sx={{ mb: 3, display: "flex", alignItems: "center", gap: 2 }}
               >
-                {title}
-              </Typography>
+                <Box
+                  sx={{
+                    display: "grid",
+                    placeItems: "center",
+                    width: 48,
+                    height: 48,
+                    borderRadius: 3,
+                    bgcolor: "action.hover",
+                    color: "primary.main",
+                  }}
+                >
+                  <SettingsIcon />
+                </Box>
+                <Box>
+                  <Typography variant="h5" sx={{ mb: 0.5 }}>
+                    {title}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Organiza los detalles, el equipo y los permisos de tu
+                    proyecto.
+                  </Typography>
+                </Box>
+              </Box>
               <Divider />
-              <Grid container spacing={2} mt={2}>
+              <Grid container spacing={3} sx={{ mt: 0 }}>
                 {/* Izquierda: campos principales */}
-                <Grid item xs={showPermissionsGrid ? 6 : 12}>
-                  <Grid container spacing={2}>
-                    <Grid item xs={12}>
-                      <TextField
-                        fullWidth
-                        disabled={project.active == false}
-                        label="Nombre"
-                        name="name"
-                        value={formik.values.name}
-                        onChange={formik.handleChange}
-                        error={
-                          formik.touched.name && Boolean(formik.errors.name)
-                        }
-                        helperText={formik.touched.name && formik.errors.name}
-                      />
-                    </Grid>
-
-                    <Grid item xs={12}>
-                      <TextField
-                        disabled={project.active == false}
-                        fullWidth
-                        label="Descripción"
-                        name="description"
-                        value={formik.values.description}
-                        onChange={formik.handleChange}
-                        error={
-                          formik.touched.description &&
-                          Boolean(formik.errors.description)
-                        }
-                        helperText={
-                          formik.touched.description &&
-                          formik.errors.description
-                        }
-                      />
-                    </Grid>
-
-                    <Grid item xs={12}>
-                      <Typography
-                        variant="subtitle2"
-                        fontWeight="medium"
-                        gutterBottom
-                      >
-                        Código del proyecto
-                      </Typography>
-                      <Paper
-                        variant="outlined"
-                        sx={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          px: 2,
-                          py: 1,
-                          borderRadius: 2,
-                          fontFamily: "monospace",
-                        }}
-                      >
-                        <Box sx={{ fontSize: 16, fontWeight: "bold" }}>
-                          {formik.values.code || "—"}
-                        </Box>
-                        <Tooltip title="Copiar código">
-                          <IconButton
-                            onClick={() => {
-                              navigator.clipboard.writeText(
-                                formik.values.code || "",
-                              );
-                              notify.success("Código copiado");
-                            }}
-                          >
-                            <ContentCopyIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      </Paper>
-                    </Grid>
-
-                    <Grid item xs={12}>
-                      {selectedUsers.length > 0 && (
-                        <Box mt={2}>
-                          <Typography fontWeight="bold">
-                            Usuarios seleccionados
-                          </Typography>
-                          {[...selectedUsers]
-                            .sort((a, b) =>
-                              a.id === user!.id
-                                ? -1
-                                : b.id === user!.id
-                                  ? 1
-                                  : 0,
-                            )
-                            .map((option) => (
-                              <Chip
-                                key={option.id}
-                                label={`${option.first_name} ${option.last_name}`}
-                                onDelete={
-                                  option.id !== project.in_charge_id &&
-                                  option.id !== user!.id
-                                    ? handleDeleteChip(option)
-                                    : undefined
-                                }
-                                sx={{ mr: 1, mt: 1 }}
-                              />
-                            ))}
-                        </Box>
-                      )}
-                    </Grid>
-
-                    {isEmptyObject(project) && (
+                <Grid item xs={12} lg={showPermissionsGrid ? 5 : 12}>
+                  <Box className="project-main-panel">
+                    <Typography
+                      variant="subtitle1"
+                      sx={{ mb: 2, fontWeight: 700 }}
+                    >
+                      Información del proyecto
+                    </Typography>
+                    <Grid container spacing={2}>
                       <Grid item xs={12}>
-                        <Button
-                          variant="outlined"
-                          color="secondary"
+                        <TextField
                           fullWidth
-                          startIcon={<GroupIcon />}
-                          onClick={() => setOpenGroupImport(true)}
-                          sx={{ mb: 2 }}
-                        >
-                          Importar usuarios de un grupo
-                        </Button>
-                      </Grid>
-                    )}
-
-                    <Grid item xs={12}>
-                      <TextField
-                        disabled={project.active == false}
-                        select
-                        label="Prioridad"
-                        name="priority"
-                        fullWidth
-                        value={formik.values.priority}
-                        onChange={formik.handleChange}
-                        error={
-                          formik.touched.priority &&
-                          Boolean(formik.errors.priority)
-                        }
-                        helperText={
-                          formik.touched.priority && formik.errors.priority
-                        }
-                      >
-                        <MenuItem value="High">Alta</MenuItem>
-                        <MenuItem value="Medium">Media</MenuItem>
-                        <MenuItem value="Low">Baja</MenuItem>
-                      </TextField>
-                    </Grid>
-
-                    <Grid item xs={12}>
-                      <Autocomplete
-                        id="template-autocomplete"
-                        options={groupedTemplates}
-                        groupBy={(option) => option.group}
-                        getOptionLabel={(option) => `${option.name}`}
-                        isOptionEqualToValue={(option, value) =>
-                          option.id === value.id
-                        }
-                        value={
-                          groupedTemplates.find(
-                            (t) => t.id === formik.values.template,
-                          ) || null
-                        }
-                        onChange={(event, newValue) => {
-                          formik.setFieldValue(
-                            "template",
-                            newValue ? newValue.id : null,
-                          );
-                        }}
-                        renderInput={(params) => (
-                          <TextField
-                            {...params}
-                            label="Templates"
-                            disabled={project.active == false}
-                          />
-                        )}
-                        sx={{ width: "100%" }}
-                      />
-                    </Grid>
-
-                    <Grid item xs={12}>
-                      <LocalizationProvider dateAdapter={AdapterDayjs}>
-                        <DateTimePicker
                           disabled={project.active == false}
-                          sx={{ width: "100%" }}
-                          format="DD-MM-YYYY HH:mm"
-                          label="Fecha de Inicio"
-                          value={
-                            formik.values.start_date
-                              ? dayjs(formik.values.start_date)
-                              : null
+                          label="Nombre"
+                          name="name"
+                          value={formik.values.name}
+                          onChange={formik.handleChange}
+                          error={
+                            formik.touched.name && Boolean(formik.errors.name)
                           }
-                          minDateTime={dayjs()}
-                          onChange={(date) =>
-                            formik.setFieldValue(
-                              "start_date",
-                              date?.toISOString() || "",
-                            )
-                          }
+                          helperText={formik.touched.name && formik.errors.name}
                         />
-                      </LocalizationProvider>
-                    </Grid>
-
-                    <Grid item xs={12}>
-                      <LocalizationProvider dateAdapter={AdapterDayjs}>
-                        <DateTimePicker
-                          sx={{ width: "100%" }}
-                          format="DD-MM-YYYY HH:mm"
-                          label="Fecha de Terminación"
-                          value={
-                            formik.values.end_date
-                              ? dayjs(formik.values.end_date)
-                              : null
-                          }
-                          minDateTime={
-                            formik.values.start_date
-                              ? dayjs(formik.values.start_date)
-                              : dayjs()
-                          }
-                          onChange={(date) =>
-                            formik.setFieldValue(
-                              "end_date",
-                              date?.toISOString() || "",
-                            )
-                          }
-                        />
-                      </LocalizationProvider>
-                    </Grid>
-                    {project.active === false && (
-                      <Grid item xs={12}>
-                        <Alert severity="warning">
-                          Cambia la fecha para poder seguir usnado el proyecto
-                        </Alert>
                       </Grid>
-                    )}
 
-                    {!project.active === false && (
                       <Grid item xs={12}>
-                        <Typography fontWeight="bold">
-                          Configuración de Tags
-                        </Typography>
-                        <MultiInputGroup t={t} props={formik} />
-                      </Grid>
-                    )}
-
-                    <Grid item xs={12} sx={{ textAlign: "center" }}>
-                      <input
-                        accept="image/*"
-                        style={{ display: "none" }}
-                        id="image-upload"
-                        type="file"
-                        onChange={handleFileChange}
-                      />
-                      <label htmlFor="image-upload">
-                        <Button
+                        <TextField
+                          disabled={project.active == false}
                           fullWidth
+                          label="Descripción"
+                          multiline
+                          minRows={3}
+                          name="description"
+                          value={formik.values.description}
+                          onChange={formik.handleChange}
+                          error={
+                            formik.touched.description &&
+                            Boolean(formik.errors.description)
+                          }
+                          helperText={
+                            formik.touched.description &&
+                            formik.errors.description
+                          }
+                        />
+                      </Grid>
+
+                      <Grid item xs={12}>
+                        <Typography
+                          variant="subtitle2"
+                          fontWeight="medium"
+                          gutterBottom
+                        >
+                          Código del proyecto
+                        </Typography>
+                        <Paper
                           variant="outlined"
-                          component="span"
                           sx={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            px: 2,
+                            py: 1,
                             borderRadius: 2,
-                            px: 3,
-                            py: 1.2,
-                            textTransform: "none",
-                            fontWeight: 500,
-                            "&:hover": {
-                              bgcolor: "primary.light",
-                              color: "white",
-                            },
+                            fontFamily: "monospace",
                           }}
                         >
-                          {t("templates.form.fields.image")}
+                          <Box sx={{ fontSize: 16, fontWeight: "bold" }}>
+                            {formik.values.code || "—"}
+                          </Box>
+                          <Tooltip title="Copiar código">
+                            <IconButton
+                              onClick={() => {
+                                navigator.clipboard.writeText(
+                                  formik.values.code || "",
+                                );
+                                notify.success("Código copiado");
+                              }}
+                            >
+                              <ContentCopyIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        </Paper>
+                      </Grid>
+
+                      <Grid item xs={12}>
+                        {displayedUsers.length > 0 && (
+                          <Box mt={2}>
+                            <Typography fontWeight="bold">
+                              Usuarios seleccionados
+                            </Typography>
+                            {[...displayedUsers]
+                              .sort((a, b) =>
+                                a.id === user!.id
+                                  ? -1
+                                  : b.id === user!.id
+                                    ? 1
+                                    : 0,
+                              )
+                              .map((option) => (
+                                <Chip
+                                  key={option.id}
+                                  label={`${option.first_name} ${option.last_name}`}
+                                  onDelete={
+                                    option.id !== project.in_charge_id &&
+                                    option.id !== user!.id &&
+                                    !invitedUsers.some(
+                                      (invited) => invited.id === option.id,
+                                    )
+                                      ? handleDeleteChip(option)
+                                      : undefined
+                                  }
+                                  sx={{ mr: 1, mt: 1 }}
+                                />
+                              ))}
+                          </Box>
+                        )}
+                      </Grid>
+
+                      {isEmptyObject(project) && (
+                        <Grid item xs={12}>
+                          <Button
+                            variant="outlined"
+                            color="secondary"
+                            fullWidth
+                            startIcon={<GroupIcon />}
+                            onClick={() => setOpenGroupImport(true)}
+                            sx={{ mb: 2 }}
+                          >
+                            Importar usuarios de un grupo
+                          </Button>
+                        </Grid>
+                      )}
+
+                      <Grid item xs={12} sm={6}>
+                        <TextField
+                          disabled={project.active == false}
+                          select
+                          label="Prioridad"
+                          name="priority"
+                          fullWidth
+                          value={formik.values.priority}
+                          onChange={formik.handleChange}
+                          error={
+                            formik.touched.priority &&
+                            Boolean(formik.errors.priority)
+                          }
+                          helperText={
+                            formik.touched.priority && formik.errors.priority
+                          }
+                        >
+                          <MenuItem value="High">Alta</MenuItem>
+                          <MenuItem value="Medium">Media</MenuItem>
+                          <MenuItem value="Low">Baja</MenuItem>
+                        </TextField>
+                      </Grid>
+
+                      <Grid item xs={12} sm={6}>
+                        <Autocomplete
+                          id="template-autocomplete"
+                          options={groupedTemplates}
+                          groupBy={(option) => option.group}
+                          getOptionLabel={(option) => `${option.name}`}
+                          isOptionEqualToValue={(option, value) =>
+                            option.id === value.id
+                          }
+                          value={
+                            groupedTemplates.find(
+                              (t) => t.id === formik.values.template,
+                            ) || null
+                          }
+                          onChange={(event, newValue) => {
+                            formik.setFieldValue(
+                              "template",
+                              newValue ? newValue.id : null,
+                            );
+                          }}
+                          renderInput={(params) => (
+                            <TextField
+                              {...params}
+                              label="Plantilla"
+                              disabled={project.active == false}
+                            />
+                          )}
+                          sx={{ width: "100%" }}
+                        />
+                      </Grid>
+
+                      <Grid item xs={12} sm={6}>
+                        <LocalizationProvider dateAdapter={AdapterDayjs}>
+                          <DateTimePicker
+                            disabled={project.active == false}
+                            timezone={COSTA_RICA_TIMEZONE}
+                            sx={{ width: "100%" }}
+                            format="DD-MM-YYYY HH:mm"
+                            label="Fecha de Inicio"
+                            value={
+                              formik.values.start_date
+                                ? dayjsInCostaRica(formik.values.start_date)
+                                : null
+                            }
+                            minDateTime={dayjs().tz(COSTA_RICA_TIMEZONE)}
+                            onChange={(date) =>
+                              formik.setFieldValue(
+                                "start_date",
+                                date?.tz(COSTA_RICA_TIMEZONE).toISOString() ||
+                                  "",
+                              )
+                            }
+                          />
+                        </LocalizationProvider>
+                      </Grid>
+
+                      <Grid item xs={12} sm={6}>
+                        <LocalizationProvider dateAdapter={AdapterDayjs}>
+                          <DateTimePicker
+                            sx={{ width: "100%" }}
+                            timezone={COSTA_RICA_TIMEZONE}
+                            format="DD-MM-YYYY HH:mm"
+                            label="Fecha de Terminación"
+                            value={
+                              formik.values.end_date
+                                ? dayjsInCostaRica(formik.values.end_date)
+                                : null
+                            }
+                            minDateTime={
+                              formik.values.start_date
+                                ? dayjsInCostaRica(formik.values.start_date)
+                                : dayjs().tz(COSTA_RICA_TIMEZONE)
+                            }
+                            onChange={(date) =>
+                              formik.setFieldValue(
+                                "end_date",
+                                date?.tz(COSTA_RICA_TIMEZONE).toISOString() ||
+                                  "",
+                              )
+                            }
+                          />
+                        </LocalizationProvider>
+                      </Grid>
+                      {project.active === false && (
+                        <Grid item xs={12}>
+                          <Alert severity="warning">
+                            Cambia la fecha para poder seguir usnado el proyecto
+                          </Alert>
+                        </Grid>
+                      )}
+
+                      {!project.active === false && (
+                        <Grid item xs={12}>
+                          <Typography fontWeight="bold">
+                            Configuración de Tags
+                          </Typography>
+                          <MultiInputGroup t={t} props={formik} />
+                        </Grid>
+                      )}
+
+                      <Grid item xs={12} sx={{ textAlign: "center" }}>
+                        <input
+                          accept={IMAGE_FILE_ACCEPT}
+                          style={{ display: "none" }}
+                          id="project-image-upload"
+                          type="file"
+                          aria-describedby={
+                            photoUploadError ? "project-image-error" : undefined
+                          }
+                          onChange={handleFileChange}
+                        />
+                        <label htmlFor="project-image-upload">
+                          <Button
+                            fullWidth
+                            variant="outlined"
+                            component="span"
+                            sx={{
+                              borderRadius: 2,
+                              px: 3,
+                              py: 1.2,
+                              textTransform: "none",
+                              fontWeight: 500,
+                              "&:hover": {
+                                bgcolor: "primary.light",
+                                color: "white",
+                              },
+                            }}
+                          >
+                            {t("templates.form.fields.image")}
+                          </Button>
+                        </label>
+                        {photoUploadError && (
+                          <Typography
+                            id="project-image-error"
+                            color="error"
+                            variant="caption"
+                            display="block"
+                            sx={{ mt: 1 }}
+                          >
+                            {photoUploadError}
+                          </Typography>
+                        )}
+                      </Grid>
+
+                      <Grid item xs={12}>
+                        <Button
+                          disabled={project.active === false}
+                          type="button"
+                          variant="outlined"
+                          color="primary"
+                          fullWidth
+                          startIcon={
+                            showPermissionsGrid ? (
+                              <VisibilityOffIcon />
+                            ) : (
+                              <SettingsIcon />
+                            )
+                          }
+                          sx={{ textTransform: "none", py: 1.5 }}
+                          onClick={handleViewPermissions}
+                        >
+                          {showPermissionsGrid
+                            ? "Ocultar configuración de permisos"
+                            : "Configuración de permisos"}
                         </Button>
-                      </label>
-                    </Grid>
+                      </Grid>
 
-                    <Grid item xs={12}>
-                      <Button
-                        disabled={project.active === false}
-                        type="button"
-                        variant="contained"
-                        color="primary"
-                        fullWidth
-                        startIcon={
-                          showPermissionsGrid ? (
-                            <VisibilityOffIcon />
-                          ) : (
-                            <SettingsIcon />
-                          )
-                        }
-                        sx={{ textTransform: "none", py: 1.5 }}
-                        onClick={handleViewPermissions}
-                      >
-                        {showPermissionsGrid
-                          ? "Ocultar configuración de permisos"
-                          : "Configuración de permisos"}
-                      </Button>
+                      <Grid item xs={12}>
+                        <Button
+                          disabled={
+                            activeBUtton === false || formik.isSubmitting
+                          }
+                          type="submit"
+                          variant="outlined"
+                          color="primary"
+                          fullWidth
+                          startIcon={<SaveIcon />}
+                          sx={{ textTransform: "none", py: 1.5 }}
+                        >
+                          {formik.isSubmitting
+                            ? "Guardando..."
+                            : isEmptyObject(project)
+                              ? "Crear proyecto"
+                              : "Guardar cambios"}
+                        </Button>
+                      </Grid>
                     </Grid>
-
-                    <Grid item xs={12}>
-                      <Button
-                        disabled={activeBUtton === false}
-                        type="submit"
-                        variant="contained"
-                        color="primary"
-                        fullWidth
-                        startIcon={<SaveIcon />}
-                        sx={{ textTransform: "none", py: 1.5 }}
-                      >
-                        {title}
-                      </Button>
-                    </Grid>
-                  </Grid>
+                  </Box>
                 </Grid>
                 <Divider />
                 {/* <Divider orientation="vertical"  /> */}
 
                 {/* Derecha: Usuarios asignados y permisos a la par */}
                 {showPermissionsGrid && (
-                  <Grid item xs={12} md={6}>
-                    <Grid container spacing={2} height="100%">
+                  <Grid item xs={12} lg={7}>
+                    <Grid
+                      container
+                      spacing={2}
+                      sx={{ alignItems: "flex-start" }}
+                    >
                       <Grid item xs={12} sm={4} sx={{ height: "100%" }}>
                         <Paper
-                          elevation={3}
+                          elevation={0}
                           sx={{
                             padding: 2,
-                            height: "100%",
+                            minHeight: 320,
                             borderRadius: 3,
                             bgcolor: "background.paper",
                             border: "1px solid",
                             borderColor: "divider",
-                            textAlign: "center",
+                            textAlign: "left",
                           }}
                         >
                           <Typography
@@ -892,7 +1061,7 @@ const ProjectForm = ({
                           <Box sx={{ mt: 1, mb: 1.5 }}>
                             <Chip
                               size="small"
-                              label={`${selectedUsers.length} usuario(s)`}
+                              label={`${displayedUsers.length} usuario(s)`}
                               color="primary"
                               variant="outlined"
                             />
@@ -905,7 +1074,7 @@ const ProjectForm = ({
                               overflowY: "auto",
                               display: "flex",
                               flexDirection: "column",
-                              alignItems: "center",
+                              alignItems: "stretch",
                               gap: 1,
                               p: 0.5,
 
@@ -916,7 +1085,7 @@ const ProjectForm = ({
                               },
                             }}
                           >
-                            {selectedUsers.map((user) => (
+                            {displayedUsers.map((user) => (
                               <Tooltip
                                 key={user.id}
                                 arrow
@@ -945,14 +1114,17 @@ const ProjectForm = ({
                                   </Box>
                                 }
                               >
-                                <Box
+                                <ButtonBase
+                                  aria-pressed={selectedUserId === user.id}
                                   onClick={() => handleUserClick(user.id)}
                                   sx={{
-                                    width: 54,
-                                    height: 54,
-                                    mx: "auto",
-                                    borderRadius: "50%",
-                                    p: 0.4,
+                                    width: "100%",
+                                    minHeight: 68,
+                                    justifyContent: "flex-start",
+                                    gap: 1.25,
+                                    textAlign: "left",
+                                    borderRadius: 2,
+                                    p: 1,
                                     border: "2px solid",
                                     borderColor:
                                       selectedUserId === user.id
@@ -960,7 +1132,7 @@ const ProjectForm = ({
                                         : "transparent",
                                     bgcolor:
                                       selectedUserId === user.id
-                                        ? "primary.50"
+                                        ? "action.selected"
                                         : "transparent",
                                     cursor: "pointer",
                                     transition: "all .2s ease",
@@ -970,11 +1142,11 @@ const ProjectForm = ({
                                     },
                                   }}
                                 >
-                                  <Avatar
-                                    src={user.photo}
+                                  <ProtectedAvatar
+                                    source={user.photo}
                                     sx={{
-                                      width: "100%",
-                                      height: "100%",
+                                      width: 36,
+                                      height: 36,
                                       bgcolor: (theme) =>
                                         theme.palette.mode === "light"
                                           ? theme.palette.primary.main
@@ -983,8 +1155,24 @@ const ProjectForm = ({
                                   >
                                     {user.first_name?.[0]}
                                     {user.last_name?.[0]}
-                                  </Avatar>
-                                </Box>
+                                  </ProtectedAvatar>
+                                  <Box sx={{ minWidth: 0 }}>
+                                    <Typography
+                                      variant="body2"
+                                      fontWeight={600}
+                                      sx={{ overflowWrap: "anywhere" }}
+                                    >
+                                      {user.first_name} {user.last_name}
+                                    </Typography>
+                                    <Typography
+                                      variant="caption"
+                                      color="text.secondary"
+                                    >
+                                      {(userPermissions[user.id] || []).length}{" "}
+                                      permisos asignados
+                                    </Typography>
+                                  </Box>
+                                </ButtonBase>
                               </Tooltip>
                             ))}
                           </Box>
@@ -994,10 +1182,10 @@ const ProjectForm = ({
                       {/* Permisos con drag-and-drop */}
                       <Grid item xs={12} sm={8}>
                         <Paper
-                          elevation={3}
+                          elevation={0}
                           sx={{
                             padding: 2,
-                            height: "100%",
+                            minHeight: 320,
                             borderRadius: 3,
                             bgcolor: "background.paper",
                             border: "1px solid",
@@ -1017,7 +1205,7 @@ const ProjectForm = ({
                                 size="small"
                                 color="secondary"
                                 label={`Editando permisos de ${
-                                  selectedUsers.find(
+                                  displayedUsers.find(
                                     (u) => u.id === selectedUserId,
                                   )?.first_name || "usuario"
                                 }`}
@@ -1342,7 +1530,16 @@ const ProjectForm = ({
                               </DragDropContext>
                             </>
                           ) : (
-                            <Alert severity="info" variant="outlined">
+                            <Alert
+                              severity="info"
+                              variant="outlined"
+                              sx={{
+                                mt: 2,
+                                py: 2,
+                                borderRadius: 2,
+                                bgcolor: "action.hover",
+                              }}
+                            >
                               Seleccione un usuario para ver y editar sus
                               permisos.
                             </Alert>
@@ -1353,7 +1550,7 @@ const ProjectForm = ({
                   </Grid>
                 )}
               </Grid>
-            </form>
+            </AppForm>
           );
         }}
       </Formik>

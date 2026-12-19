@@ -1,34 +1,37 @@
+import { ArchivedProjectsPage } from "../../domain/models/ArchivedProjectModel";
+import type { ArchivedRepository } from "../../domain/repositories/archived.repository";
+import { GetArchivesProjectsCase } from "../useCases/GetArchivesProjectsCase";
+import { PostRestoreProjectCase } from "../useCases/PostRestoreProjectCase";
 
-import { AxiosResponse } from "axios";
-import { ArchivedProjectModel } from "../../domain/models/ArchivedProjectModel";
-import { ArchivedHttpRepository } from "../../infrastructure/http/ArchivedHttpRepository";
-import { GetArchivesProjectsCase } from "../use-cases/GetArchivesProjectsCase";
-import { PostRestoreProjectCase } from "../use-cases/PostRestoreProjectCase";
+export class ArchivedService {
+  private archivedHttpRepository: ArchivedRepository;
+  private getArchivesProjectsCase: GetArchivesProjectsCase;
+  private postRestoreProjectCase: PostRestoreProjectCase;
 
+  constructor(repository: ArchivedRepository) {
+    this.archivedHttpRepository = repository;
+    this.getArchivesProjectsCase = new GetArchivesProjectsCase(
+      this.archivedHttpRepository,
+    );
+    this.postRestoreProjectCase = new PostRestoreProjectCase(
+      this.archivedHttpRepository,
+    );
+  }
 
-class ArchivedService {
-    private archivedHttpRepository: ArchivedHttpRepository;
-    private getArchivesProjectsCase: GetArchivesProjectsCase;
-    private postRestoreProjectCase: PostRestoreProjectCase;
-   
-
-    constructor() {
-        this.archivedHttpRepository = new ArchivedHttpRepository();
-        this.getArchivesProjectsCase = new GetArchivesProjectsCase(this.archivedHttpRepository);
-        this.postRestoreProjectCase = new PostRestoreProjectCase(this.archivedHttpRepository);
-     
-    }
-
-    async getArchivesProjects(): Promise<ArchivedProjectModel[]> {
-        const result = await this.getArchivesProjectsCase.execute();
-        return result;
-    }
-    async postRestoreProject(id:number): Promise<AxiosResponse> {
-        const result = await this.postRestoreProjectCase.execute(id);
-        return result;
-    }
-
+  async getArchivesProjects(
+    page: number,
+    search: string,
+    priority: string,
+  ): Promise<ArchivedProjectsPage> {
+    const result = await this.getArchivesProjectsCase.execute(
+      page,
+      search,
+      priority,
+    );
+    return result;
+  }
+  async postRestoreProject(id: number): Promise<void> {
+    const result = await this.postRestoreProjectCase.execute(id);
+    return result;
+  }
 }
-
-const archivedService = new ArchivedService();
-export default archivedService;

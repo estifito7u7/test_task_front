@@ -3,6 +3,8 @@ import { createContext } from "react";
 export type WebSocketStatus =
   | "idle"
   | "connecting"
+  | "reconnecting"
+  | "offline"
   | "open"
   | "closed"
   | "error";

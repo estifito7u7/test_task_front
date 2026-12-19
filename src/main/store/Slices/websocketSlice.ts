@@ -1,27 +1,17 @@
-// src/store/slices/websocketSlice.ts
-import { createSlice, PayloadAction } from '@reduxjs/toolkit';
-
+﻿import { createSlice, PayloadAction } from "@reduxjs/toolkit";
+import type { WebSocketStatus } from "@/core/context/WebSocketContext";
 export interface WebSocketState {
-  ws: WebSocket | null;
+  status: WebSocketStatus;
 }
-
-const initialState: WebSocketState = {
-  ws: null,
-};
-
-export const websocketSlice = createSlice({
-  name: 'websocket',
+const initialState: WebSocketState = { status: "idle" };
+const websocketSlice = createSlice({
+  name: "websocket",
   initialState,
   reducers: {
-    setWebSocket: (state, action: PayloadAction<WebSocket>) => {
-      state.ws = action.payload;
-    },
-    closeWebSocket: (state) => {
-      state.ws?.close();
-      state.ws = null;
+    setConnectionStatus: (state, action: PayloadAction<WebSocketStatus>) => {
+      state.status = action.payload;
     },
   },
 });
-
-export const { setWebSocket, closeWebSocket } = websocketSlice.actions;
+export const { setConnectionStatus } = websocketSlice.actions;
 export default websocketSlice.reducer;

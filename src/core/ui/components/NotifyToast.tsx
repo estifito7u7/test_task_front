@@ -4,7 +4,6 @@ import { toast, ToastOptions, Id } from "react-toastify";
 import { CustomMsgBody } from "./CustomMsgBody";
 import { Button, Stack, Typography, Box } from "@mui/material";
 
-
 const TOAST_COLORS = {
   success: "#4caf50",
   error: "#da3b3a",
@@ -29,7 +28,10 @@ const DEFAULT_OPTIONS: ToastOptions = {
 export const notify = {
   // Toasts normales (como ya tenías)
   success: (msg: string) =>
-    toast.success(msg, { ...DEFAULT_OPTIONS, toastId: `success-${Date.now()}` }),
+    toast.success(msg, {
+      ...DEFAULT_OPTIONS,
+      toastId: `success-${Date.now()}`,
+    }),
 
   error: (msg: string) =>
     toast.error(msg, { ...DEFAULT_OPTIONS, toastId: `error-${Date.now()}` }),
@@ -38,10 +40,17 @@ export const notify = {
     toast.info(msg, { ...DEFAULT_OPTIONS, toastId: `info-${Date.now()}` }),
 
   warning: (msg: string) =>
-    toast.warning(msg, { ...DEFAULT_OPTIONS, toastId: `warning-${Date.now()}` }),
+    toast.warning(msg, {
+      ...DEFAULT_OPTIONS,
+      toastId: `warning-${Date.now()}`,
+    }),
 
   // Toast personalizado con título y fondo
-  custom: (msg: string, type: "success" | "error" | "warning" | "info" = "info", title?: string) => {
+  custom: (
+    msg: string,
+    type: "success" | "error" | "warning" | "info" = "info",
+    title?: string,
+  ) => {
     toast(<CustomMsgBody type={type} title={title} message={msg} />, {
       ...DEFAULT_OPTIONS,
       toastId: `custom-${Date.now()}`,
@@ -56,7 +65,6 @@ export const notify = {
     });
   },
 
-  // NUEVO: Toast COMPLETAMENTE PERSONALIZADO (botones, contenido, etc)
   customContent: (content: React.ReactNode, options?: ToastOptions) => {
     const toastId = `custom-content-${Date.now()}-${Math.random()}`;
     return toast(content, {
@@ -78,7 +86,6 @@ export const notify = {
     });
   },
 
-  // NUEVO: Invitación de grupo con botones Aceptar/Rechazar
   groupInvitation: (
     verb: string,
     data: {
@@ -88,7 +95,7 @@ export const notify = {
       code: string;
     },
     onAccept: () => void,
-    onReject?: () => void
+    onReject?: () => void,
   ) => {
     const toastId: Id = `invitation-${data.invitation_id}`;
 
@@ -153,7 +160,7 @@ export const notify = {
         autoClose: false,
         closeOnClick: false,
         draggable: false,
-      }
+      },
     );
   },
 

@@ -1,22 +1,20 @@
-import React from "react";
-import { Box, useTheme, Typography } from "@mui/material";
-import { Droppable, Draggable } from "@hello-pangea/dnd";
-import ColumnCard from "../Cards/ColumnCard";
-
-interface Column {
-  id: string;
-  name: string;
-}
+import { memo, useRef } from "react";
+import type { ChangeEvent, ReactNode, WheelEvent } from "react";
+import { Draggable, Droppable } from "@hello-pangea/dnd";
+import { Box, useTheme } from "@mui/material";
+import { alpha } from "@mui/material/styles";
+import ColumnCard from "../cards/ColumnCard";
+import { TemplateColumn } from "@/modules/templates/domain/models/TemplateModel";
 
 interface Props {
   droppableId: string;
-  columns: Column[];
+  columns: TemplateColumn[];
   height: string;
-  placeholderText?: React.ReactNode;
+  placeholderText?: ReactNode;
   editingId: string | null;
   editingValue: string;
-  onDoubleClick: (id: string, name: string) => void;
-  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onDoubleClick: (id: string | null, name: string) => void;
+  onChange: (event: ChangeEvent<HTMLInputElement>) => void;
   onBlurOrEnter: () => void;
   onDelete: (id: string) => void;
   onMouseEnter?: () => void;
@@ -37,102 +35,98 @@ const BoardTemplateComponent = ({
 }: Props) => {
   const theme = useTheme();
   const isStaging = droppableId === "staging";
-  const boardRef = React.useRef<HTMLDivElement | null>(null);
+  const boardRef = useRef<HTMLDivElement | null>(null);
+
+  const handleWheel = (event: WheelEvent<HTMLDivElement>) => {
+    if (isStaging || event.ctrlKey || !event.deltaY) return;
+
+    const board = boardRef.current;
+    if (!board || board.scrollWidth <= board.clientWidth) return;
+
+    event.preventDefault();
+    board.scrollLeft += event.deltaY * 1.2;
+  };
 
   return (
     <Droppable droppableId={droppableId} direction="horizontal">
       {(provided, snapshot) => (
         <Box
-          ref={(node) => {
+          ref={(node: HTMLDivElement | null) => {
             provided.innerRef(node);
             boardRef.current = node;
           }}
           {...provided.droppableProps}
-          onWheel={(e: React.WheelEvent<HTMLDivElement>) => {
-            if (isStaging) return;
-            if (e.deltaY === 0) return;
-            const board = boardRef.current;
-            if (!board) return;
-
-            e.preventDefault();
-            board.scrollLeft += e.deltaY * 1.2;
-          }}
+          onWheel={handleWheel}
+          onMouseEnter={onMouseEnter}
           sx={{
             display: "flex",
             gap: 2,
             height,
-            m: 2,
-            marginTop: "2rem",
-            border: `2px dashed ${theme.palette.divider}`,
-            borderRadius: 2,
-            width: isStaging ? 500 : "100%",
-            maxWidth: "100%",
-            background: theme.palette.background.paper,
+            width: "100%",
+            minWidth: 0,
+            boxSizing: "border-box",
+            border: "1px dashed",
+            borderColor: snapshot.isDraggingOver ? "primary.main" : "divider",
+            borderRadius: 2.5,
+            bgcolor: snapshot.isDraggingOver
+              ? alpha(theme.palette.primary.main, 0.07)
+              : isStaging
+                ? alpha(theme.palette.primary.main, 0.035)
+                : "transparent",
+            backgroundImage: isStaging
+              ? "none"
+              : `radial-gradient(${alpha(theme.palette.text.secondary, 0.1)} 1px, transparent 1px)`,
+            backgroundSize: "18px 18px",
             overflowX: "auto",
             overflowY: "hidden",
-            alignItems: "center",
-            p: 2,
-            mt: 6,
+            alignItems: "stretch",
+            p: 1.5,
             scrollbarWidth: "none",
-            msOverflowStyle: "none",
-            "&::-webkit-scrollbar": {
-              height: "0px",
-              background: "transparent",
-            },
-            transition: "all 0.25s ease-in-out",
-            opacity: snapshot.isDraggingOver && isStaging ? 0.6 : 1,
-            boxShadow: isStaging
-              ? "0 4px 12px rgba(0, 0, 0, 0.1)"
-              : "none",
-            "&:hover": isStaging
-              ? {
-                  boxShadow: "0 8px 20px rgba(0, 200, 0, 0.25)",
-                }
-              : undefined,
-            borderColor: isStaging
-              ? snapshot.isDraggingOver
-                ? theme.palette.error.main 
-                : theme.palette.divider
-              : undefined,
+            "&::-webkit-scrollbar": { display: "none" },
+            transition: "background-color .2s, border-color .2s",
+            "&:hover": isStaging ? { borderColor: "primary.main" } : undefined,
           }}
-          onMouseEnter={onMouseEnter}
         >
-          {columns.length === 0 && (
-              <Typography sx={{ textAlign: "center", width: "100%" }}>
-                {placeholderText}
-              </Typography>
-            )}
-          {columns.map((col, index) => (
-            <Draggable key={col.id} draggableId={col.id} index={index}>
-              {(provided) => (
+          {!columns.length && (
+            <Box
+              sx={{
+                display: "grid",
+                placeItems: "center",
+                width: "100%",
+                textAlign: "center",
+                p: 1,
+              }}
+            >
+              {placeholderText}
+            </Box>
+          )}
+          {columns.map((column, index) => (
+            <Draggable key={column.id} draggableId={column.id} index={index}>
+              {(dragProvided, dragSnapshot) => (
                 <Box
+                  ref={dragProvided.innerRef}
+                  {...dragProvided.draggableProps}
+                  {...dragProvided.dragHandleProps}
                   sx={{
-                    ...(isStaging
-                      ? {
-                          width: "100%",
-                          display: "flex",
-                          justifyContent: "center",
-                        }
-                      : {}),
-                    backgroundColor: "transparent",
-                    transition: "transform 0.2s ease, box-shadow 0.2s ease",
-                    "&:hover": {
-                      transform: "translateY(-3px)",
-                    },
+                    flex: "0 0 auto",
+                    width: isStaging ? "100%" : 296,
+                    height: "100%",
+                    opacity: dragSnapshot.isDragging ? 0.95 : 1,
                   }}
-                  ref={provided.innerRef}
-                  {...provided.draggableProps}
-                  {...provided.dragHandleProps}
                 >
                   <ColumnCard
-                    col={col}
+                    col={column}
                     editingId={editingId}
-                    editingValue={editingId === col.id ? editingValue : col.name}
+                    editingValue={
+                      editingId === column.id ? editingValue : column.name
+                    }
                     onDoubleClick={onDoubleClick}
                     onChange={onChange}
                     onBlurOrEnter={onBlurOrEnter}
                     onDelete={onDelete}
-                    height={height}
+                    height="100%"
+                    compact={isStaging}
+                    position={index + 1}
                   />
                 </Box>
               )}
@@ -145,6 +139,4 @@ const BoardTemplateComponent = ({
   );
 };
 
-const BoardTemplate = React.memo(BoardTemplateComponent);
-
-export default BoardTemplate;
+export default memo(BoardTemplateComponent);

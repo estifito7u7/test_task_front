@@ -1,292 +1,592 @@
+import {
+  Box,
+  Chip,
+  Divider,
+  LinearProgress,
+  Paper,
+  Stack,
+  Typography,
+  useTheme,
+} from "@mui/material";
+import { alpha } from "@mui/material/styles";
+import TaskAltRoundedIcon from "@mui/icons-material/TaskAltRounded";
+import TimelapseRoundedIcon from "@mui/icons-material/TimelapseRounded";
+import RadioButtonUncheckedRoundedIcon from "@mui/icons-material/RadioButtonUncheckedRounded";
+import FlagOutlinedIcon from "@mui/icons-material/FlagOutlined";
+import GroupOutlinedIcon from "@mui/icons-material/GroupOutlined";
+import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
+import PersonOffOutlinedIcon from "@mui/icons-material/PersonOffOutlined";
+import FactCheckOutlinedIcon from "@mui/icons-material/FactCheckOutlined";
+import { useEffect, useMemo, useState } from "react";
 import { ProjectModel } from "@/modules/projects/domain/models/ProjectModel";
-import Typography from "@mui/material/Typography";
-import Box from "@mui/material/Box";
-import { Card, Chip, Divider, Stack, Paper } from "@mui/material";
+import { UserModel } from "@/modules/authentification/domain/models/UserModel";
+import usersService from "@/modules/projects/composition/usersService";
 import { formatDateCR } from "@/core/utils/dateTime";
+import ProtectedAvatar from "@/core/ui/components/ProtectedAvatar";
+
 interface Props {
   project: ProjectModel;
 }
-
-const getPriorityStyles = (priority?: string) => {
-  if (priority === "Alta") {
-    return { bg: "error.main", fg: "error.contrastText" };
-  }
-  if (priority === "Media") {
-    return { bg: "warning.main", fg: "warning.contrastText" };
-  }
-  return { bg: "success.main", fg: "success.contrastText" };
+const priorityLabel = (priority?: string) =>
+  ({
+    high: "Alta",
+    alta: "Alta",
+    medium: "Media",
+    media: "Media",
+    low: "Baja",
+    baja: "Baja",
+  })[priority?.toLowerCase() || ""] ||
+  priority ||
+  "Sin definir";
+const date = (value?: string) => (value ? formatDateCR(value) : "—");
+const panel = {
+  p: { xs: 2.5, md: 3 },
+  borderRadius: 3,
+  border: "1px solid",
+  borderColor: "divider",
+  bgcolor: "background.paper",
+  boxShadow: "none",
 };
 
-const ProjectTab = ({ project }: Props) => {
-  const allTasks = (project.columns || []).flatMap((column) => column.tasks || []);
-  const totalTasks = project.columns?.reduce(
-    (acc, column) => acc + (column.tasks?.length || 0),
-    0
+export default function ProjectTab({ project }: Props) {
+  const theme = useTheme();
+  const [users, setUsers] = useState<UserModel[]>([]);
+  const memberIds = useMemo(
+    () => [
+      ...new Set([
+        ...(project.assign ?? []),
+        ...(project.permissions ?? [])
+          .map((permission) => permission.user)
+          .filter((id): id is number => id != null),
+        ...(project.in_charge?.id != null ? [project.in_charge.id] : []),
+      ]),
+    ],
+    [project.assign, project.permissions, project.in_charge?.id],
   );
-  const completedTasks = allTasks.filter((task) => task.status === "Completed").length;
-  const inProgressTasks = allTasks.filter((task) => task.status === "In_Progress").length;
-  const createdTasks = allTasks.filter((task) => task.status === "Created").length;
-  const highPriorityTasks = allTasks.filter((task) => task.priority === "Alta").length;
-  const assignedUsers = new Set(
-    allTasks.flatMap((task) => task.assign || [])
-  ).size;
-  const progressPercent =
-    totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
-  const priorityStyles = getPriorityStyles(project.priority);
-
+  useEffect(() => {
+    let cancelled = false;
+    usersService
+      .getUsers()
+      .then((result) => {
+        if (!cancelled) setUsers(result);
+      })
+      .catch(() => {
+        if (!cancelled) setUsers([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const tasks = (project.columns || []).flatMap((column) => column.tasks || []);
+  const completed = tasks.filter((task) => task.status === "Completed").length;
+  const inProgress = tasks.filter(
+    (task) => task.status === "In_Progress",
+  ).length;
+  const pending = tasks.filter((task) => task.status === "Created").length;
+  const high = tasks.filter(
+    (task) => priorityLabel(task.priority) === "Alta",
+  ).length;
+  const overdue =
+    project.overdue_tasks ??
+    tasks.filter((task) => {
+      const endDate = task.end_date ? Date.parse(task.end_date) : Number.NaN;
+      return (
+        Number.isFinite(endDate) &&
+        endDate < Date.now() &&
+        task.status !== "Completed"
+      );
+    }).length;
+  const unassigned = tasks.filter((task) => !task.assign?.length).length;
+  const evidence = tasks.filter((task) => task.is_evidence).length;
+  const assigned = memberIds.length;
+  const members = users.filter((member) => memberIds.includes(member.id));
+  const progress = tasks.length
+    ? Math.round((completed / tasks.length) * 100)
+    : 0;
+  const priority = priorityLabel(project.priority);
+  const priorityColor =
+    priority === "Alta"
+      ? "error"
+      : priority === "Media"
+        ? "warning"
+        : priority === "Baja"
+          ? "success"
+          : "default";
+  const metrics = [
+    {
+      label: "Completadas",
+      value: completed,
+      icon: <TaskAltRoundedIcon />,
+      color: theme.palette.success.main,
+    },
+    {
+      label: "En progreso",
+      value: inProgress,
+      icon: <TimelapseRoundedIcon />,
+      color: theme.palette.warning.main,
+    },
+    {
+      label: "Pendientes",
+      value: pending,
+      icon: <RadioButtonUncheckedRoundedIcon />,
+      color: theme.palette.text.secondary,
+    },
+    {
+      label: "Alta prioridad",
+      value: high,
+      icon: <FlagOutlinedIcon />,
+      color: theme.palette.error.main,
+    },
+    {
+      label: "Tareas vencidas",
+      value: overdue,
+      icon: <WarningAmberRoundedIcon />,
+      color: theme.palette.error.main,
+    },
+    {
+      label: "Sin asignar",
+      value: unassigned,
+      icon: <PersonOffOutlinedIcon />,
+      color: theme.palette.warning.main,
+    },
+    {
+      label: "Con evidencia",
+      value: evidence,
+      icon: <FactCheckOutlinedIcon />,
+      color: theme.palette.info.main,
+    },
+    {
+      label: "Usuarios asignados",
+      value: assigned,
+      icon: <GroupOutlinedIcon />,
+      color: theme.palette.secondary.main,
+    },
+  ];
+  const responsible = project.in_charge
+    ? `${project.in_charge.first_name || ""} ${project.in_charge.last_name || ""}`.trim()
+    : "—";
   return (
-    <Box
-      sx={{
-        height: "100%",
-        width: "100%",
-      }}
-    >
-      <Card
-        elevation={0}
+    <Stack spacing={2}>
+      <Box
         sx={{
-          width: "100%",
-          height: "100%",
-          borderRadius: 3,
-          p: { xs: 1.5, md: 2.5 },
-          boxShadow: "none",
-          border: "1px solid",
-          borderColor: "divider",
-          backgroundColor: "background.default",
-          overflow: "auto",
+          display: "grid",
+          gridTemplateColumns: {
+            xs: "1fr",
+            md: "minmax(0, 1.8fr) minmax(0, 1fr)",
+          },
+          gap: 3,
         }}
       >
-        <Box
-          sx={{
-            display: "grid",
-            gridTemplateColumns: { xs: "1fr", lg: "1.4fr 1fr 1fr" },
-            gap: 1.5,
-            alignItems: "stretch",
-          }}
-        >
-          <Paper
-            elevation={0}
-            sx={{
-              p: 2,
-              borderRadius: 2.5,
-              border: "1px solid",
-              borderColor: "divider",
-              backgroundColor: "background.paper",
-              boxShadow: "0 1px 2px rgba(16,24,40,0.04)",
-            }}
-          >
-            <Stack direction="row" spacing={2} sx={{ alignItems: "center", mb: 1.5 }}>
-              {project.photo ? (
-                <img
-                  src={project.photo}
-                  alt="Project"
-                  style={{
-                    width: 92,
-                    height: 92,
-                    borderRadius: 20,
-                    objectFit: "cover",
-                    border: "2px solid rgba(255,255,255,0.5)",
-                  }}
-                />
-              ) : (
-                <Box
-                  sx={{
-                    width: 92,
-                    height: 92,
-                    borderRadius: 20,
-                    display: "grid",
-                    placeItems: "center",
-                    bgcolor: "action.hover",
-                    fontWeight: 800,
-                    fontSize: 28,
-                  }}
-                >
-                  {project.name?.charAt(0)?.toUpperCase() || "P"}
-                </Box>
-              )}
-              <Box>
-                <Typography variant="h5" sx={{ fontWeight: 800 }}>
-                  {project.name}
-                </Typography>
-                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mt: 1 }}>
-                  <Chip
-                    label={project.active ? "Activo" : "Inactivo"}
-                    color={project.active ? "success" : "error"}
-                    sx={{ fontWeight: 600 }}
-                  />
-                  <Chip
-                    label={`Prioridad: ${project.priority || "-"}`}
-                    sx={{
-                      bgcolor: priorityStyles.bg,
-                      color: priorityStyles.fg,
-                      fontWeight: 700,
-                    }}
-                  />
-                </Stack>
-              </Box>
-            </Stack>
-            <Divider sx={{ my: 1.5 }} />
-            <Typography variant="body2" color="text.secondary">
-              {project.description || "Sin descripción"}
-            </Typography>
-          </Paper>
-
-          <Paper
-            elevation={0}
-            sx={{
-              p: 2,
-              borderRadius: 2.5,
-              border: "1px solid",
-              borderColor: "divider",
-              backgroundColor: "background.paper",
-              boxShadow: "0 1px 2px rgba(16,24,40,0.04)",
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "space-between",
-            }}
-          >
-            <Typography variant="caption" color="text.secondary">
-              Fecha de creación
-            </Typography>
-            <Typography variant="h6" sx={{ fontWeight: 700, mb: 1 }}>
-              {project.date_created ? formatDateCR(project.date_created) : "-"}
-            </Typography>
-            <Typography variant="caption" color="text.secondary">
-              Template
-            </Typography>
-            <Typography variant="h6" sx={{ fontWeight: 700 }}>
-              {project.template || "-"}
-            </Typography>
-          </Paper>
-
-          <Paper
-            elevation={0}
-            sx={{
-              p: 2,
-              borderRadius: 2.5,
-              border: "1px solid",
-              borderColor: "divider",
-              backgroundColor: "background.paper",
-              boxShadow: "0 1px 2px rgba(16,24,40,0.04)",
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "space-between",
-            }}
-          >
-            <Typography variant="caption" color="text.secondary">
-              Estado
-            </Typography>
-            <Typography
-              variant="h5"
-              sx={{ fontWeight: 800, color: project.active ? "success.main" : "error.main", mb: 1 }}
+        <Paper elevation={0} sx={panel}>
+          <Stack direction="row" spacing={2} alignItems="center">
+            <ProtectedAvatar
+              variant="rounded"
+              source={project.photo}
+              alt={project.name}
+              sx={{
+                width: { xs: 64, sm: 80 },
+                height: { xs: 64, sm: 80 },
+                borderRadius: 3,
+                bgcolor: "action.selected",
+                color: "secondary.main",
+                fontSize: 30,
+                fontWeight: 600,
+              }}
             >
-              {project.active ? "Activo" : "Inactivo"}
+              {project.name?.[0]?.toUpperCase() || "P"}
+            </ProtectedAvatar>
+            <Box sx={{ minWidth: 0 }}>
+              <Typography variant="overline" color="text.secondary">
+                PROYECTO
+              </Typography>
+              <Typography
+                component="h2"
+                variant="h5"
+                sx={{
+                  fontSize: { xs: 23, md: 28 },
+                  overflowWrap: "anywhere",
+                  mb: 1,
+                }}
+              >
+                {project.name}
+              </Typography>
+              <Stack direction="row" gap={1} flexWrap="wrap">
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  color={project.active ? "success" : "default"}
+                  label={project.active ? "Activo" : "Inactivo"}
+                />
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  color={priorityColor}
+                  label={`Prioridad: ${priority}`}
+                />
+              </Stack>
+            </Box>
+          </Stack>
+          <Divider sx={{ my: 2.5 }} />
+          <Typography variant="overline" color="text.secondary">
+            DESCRIPCIÓN
+          </Typography>
+          <Typography
+            variant="body1"
+            sx={{ mt: 0.75, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
+          >
+            {project.description || "Sin descripción"}
+          </Typography>
+        </Paper>
+        <Paper
+          elevation={0}
+          sx={{ ...panel, display: "flex", flexDirection: "column" }}
+        >
+          <Stack
+            direction="row"
+            justifyContent="space-between"
+            alignItems="center"
+            gap={1}
+          >
+            <Typography variant="subtitle1" fontWeight={600}>
+              Avance del proyecto
             </Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Chip
+              size="small"
+              variant="outlined"
+              color={project.active ? "success" : "default"}
+              label={project.active ? "Activo" : "Inactivo"}
+            />
+          </Stack>
+          <Typography
+            sx={{
+              fontSize: 48,
+              fontWeight: 600,
+              letterSpacing: "-.05em",
+              lineHeight: 1.3,
+              mt: 2,
+              fontVariantNumeric: "tabular-nums",
+            }}
+          >
+            {progress}
+            <Box
+              component="span"
+              sx={{ fontSize: 24, ml: 0.5, color: "text.secondary" }}
+            >
+              %
+            </Box>
+          </Typography>
+          <LinearProgress
+            aria-label="Progreso del proyecto"
+            variant="determinate"
+            value={progress}
+            sx={{
+              height: 8,
+              borderRadius: 8,
+              mt: 1,
+              bgcolor: "action.selected",
+              "& .MuiLinearProgress-bar": { borderRadius: 8 },
+            }}
+          />
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+            {completed} de {tasks.length} tareas completadas
+          </Typography>
+          <Divider sx={{ my: 2 }} />
+          <Stack
+            direction="row"
+            justifyContent="space-between"
+            alignItems="center"
+          >
+            <Typography variant="body2" color="text.secondary">
               Total de tareas
             </Typography>
-            <Typography variant="h4" sx={{ fontWeight: 900 }}>
-              {totalTasks}
+            <Typography variant="h6" fontWeight={600}>
+              {tasks.length}
             </Typography>
-          </Paper>
-        </Box>
-
-        <Divider sx={{ my: 1.5 }} />
-
+          </Stack>
+        </Paper>
+      </Box>
+      <Box>
+        <Typography
+          component="h2"
+          variant="subtitle1"
+          fontWeight={600}
+          sx={{ mb: 1.5 }}
+        >
+          Resumen del trabajo
+        </Typography>
         <Box
           sx={{
             display: "grid",
-            gridTemplateColumns: { xs: "1fr", md: "repeat(3, minmax(0, 1fr))" },
-            gap: 1.5,
-            mb: 1.5,
+            gridTemplateColumns: {
+              xs: "repeat(2, minmax(0, 1fr))",
+              md: "repeat(auto-fit, minmax(175px, 1fr))",
+            },
+            gap: 2,
           }}
         >
-          <Paper
-            elevation={0}
-            sx={{
-              p: 1.5,
-              borderRadius: 2.5,
-              border: "1px solid",
-              borderColor: "divider",
-              backgroundColor: "background.paper",
-            }}
-          >
-            <Typography variant="caption" color="text.secondary">
-              Responsable
-            </Typography>
-            <Typography variant="body1" sx={{ fontWeight: 700 }}>
-              {project.in_charge
-                ? `${project.in_charge.first_name || ""} ${project.in_charge.last_name || ""}`.trim()
-                : "-"}
-            </Typography>
-            <Typography variant="caption" color="text.secondary">
-              {project.in_charge?.email || ""}
-            </Typography>
-          </Paper>
-
-          <Paper
-            elevation={0}
-            sx={{
-              p: 1.5,
-              borderRadius: 2.5,
-              border: "1px solid",
-              borderColor: "divider",
-              backgroundColor: "background.paper",
-            }}
-          >
-            <Typography variant="caption" color="text.secondary">
-              Fechas del proyecto
-            </Typography>
-            <Typography variant="body2" sx={{ fontWeight: 600 }}>
-              Inicio: {project.start_date ? formatDateCR(project.start_date) : "-"}
-            </Typography>
-            <Typography variant="body2" sx={{ fontWeight: 600 }}>
-              Fin: {project.end_date ? formatDateCR(project.end_date) : "-"}
-            </Typography>
-          </Paper>
-
-          <Paper
-            elevation={0}
-            sx={{
-              p: 1.5,
-              borderRadius: 2.5,
-              border: "1px solid",
-              borderColor: "divider",
-              backgroundColor: "background.paper",
-            }}
-          >
-            <Typography variant="caption" color="text.secondary">
-              Código / Progreso
-            </Typography>
-            <Typography variant="body2" sx={{ fontWeight: 700 }}>
-              Código: {project.code || "-"}
-            </Typography>
-            <Typography variant="body2" sx={{ fontWeight: 700 }}>
-              Progreso: {progressPercent}%
-            </Typography>
-          </Paper>
+          {metrics.map((metric) => (
+            <Paper key={metric.label} elevation={0} sx={{ ...panel, p: 2.5 }}>
+              <Box
+                sx={{
+                  width: 36,
+                  height: 36,
+                  display: "grid",
+                  placeItems: "center",
+                  borderRadius: 2,
+                  bgcolor: alpha(metric.color, 0.1),
+                  color: metric.color,
+                  mb: 2,
+                }}
+              >
+                {metric.icon}
+              </Box>
+              <Typography
+                sx={{
+                  fontSize: 32,
+                  lineHeight: 1.2,
+                  fontWeight: 600,
+                  fontVariantNumeric: "tabular-nums",
+                  mb: 0.75,
+                }}
+              >
+                {metric.value}
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {metric.label}
+              </Typography>
+            </Paper>
+          ))}
         </Box>
-
-        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 1.5 }}>
-          <Chip label={`Completadas: ${completedTasks}`} color="success" variant="outlined" />
-          <Chip label={`En progreso: ${inProgressTasks}`} color="warning" variant="outlined" />
-          <Chip label={`Pendientes: ${createdTasks}`} color="default" variant="outlined" />
-          <Chip label={`Alta prioridad: ${highPriorityTasks}`} color="error" variant="outlined" />
-          <Chip label={`Usuarios asignados: ${assignedUsers}`} color="primary" variant="outlined" />
+      </Box>
+      <Paper elevation={0} sx={panel}>
+        <Typography
+          component="h2"
+          variant="subtitle1"
+          fontWeight={600}
+          sx={{ mb: 2.5 }}
+        >
+          Detalles del proyecto
+        </Typography>
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: {
+              xs: "1fr",
+              sm: "repeat(2, minmax(0, 1fr))",
+              lg: "repeat(3, minmax(0, 1fr))",
+              xl: "repeat(4, minmax(0, 1fr))",
+            },
+            gap: 3,
+          }}
+        >
+          <Box>
+            <Typography variant="overline" color="text.secondary">
+              RESPONSABLE
+            </Typography>
+            <Stack
+              direction="row"
+              alignItems="center"
+              gap={1.25}
+              sx={{ mt: 1 }}
+            >
+              <ProtectedAvatar
+                source={project.in_charge?.photo}
+                sx={{
+                  width: 36,
+                  height: 36,
+                  bgcolor: "action.selected",
+                  color: "secondary.main",
+                  fontSize: 14,
+                }}
+              >
+                {responsible[0]}
+              </ProtectedAvatar>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography
+                  variant="body2"
+                  fontWeight={600}
+                  sx={{ overflowWrap: "anywhere" }}
+                >
+                  {responsible}
+                </Typography>
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ overflowWrap: "anywhere" }}
+                >
+                  {project.in_charge?.email}
+                </Typography>
+              </Box>
+            </Stack>
+          </Box>
+          <Box>
+            <Typography variant="overline" color="text.secondary">
+              FECHAS DEL PROYECTO
+            </Typography>
+            <Typography variant="body2" sx={{ mt: 1 }}>
+              Inicio:{" "}
+              <Box component="span" fontWeight={600}>
+                {date(project.start_date)}
+              </Box>
+            </Typography>
+            <Typography variant="body2" sx={{ mt: 0.5 }}>
+              Fin:{" "}
+              <Box component="span" fontWeight={600}>
+                {date(project.end_date)}
+              </Box>
+            </Typography>
+          </Box>
+          <Box>
+            <Typography variant="overline" color="text.secondary">
+              CÓDIGO DEL PROYECTO
+            </Typography>
+            <Typography
+              variant="body2"
+              sx={{
+                mt: 1,
+                fontFamily: "ui-monospace, Consolas, monospace",
+                fontWeight: 600,
+                letterSpacing: ".04em",
+                overflowWrap: "anywhere",
+              }}
+            >
+              {project.code || "—"}
+            </Typography>
+          </Box>
+          <Box>
+            <Typography variant="overline" color="text.secondary">
+              FECHA DE CREACIÓN
+            </Typography>
+            <Typography variant="body2" fontWeight={600} sx={{ mt: 1 }}>
+              {date(project.date_created)}
+            </Typography>
+          </Box>
+          <Box>
+            <Typography variant="overline" color="text.secondary">
+              ÚLTIMA ACTUALIZACIÓN
+            </Typography>
+            <Typography variant="body2" fontWeight={600} sx={{ mt: 1 }}>
+              {date(project.updated_at || undefined)}
+            </Typography>
+          </Box>
+          <Box>
+            <Typography variant="overline" color="text.secondary">
+              PLANTILLA
+            </Typography>
+            <Typography
+              variant="body2"
+              fontWeight={600}
+              sx={{ mt: 1, overflowWrap: "anywhere" }}
+            >
+              {project.template || "—"}
+            </Typography>
+          </Box>
+          <Box>
+            <Typography variant="overline" color="text.secondary">
+              ORGANIZACIÓN
+            </Typography>
+            <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mt: 1 }}>
+              <Chip
+                size="small"
+                variant="outlined"
+                label={`Columnas: ${project.columns?.length || 0}`}
+              />
+              <Chip
+                size="small"
+                variant="outlined"
+                label={`Con tareas: ${(project.columns || []).filter((column) => column.tasks?.length).length}`}
+              />
+            </Stack>
+          </Box>
+        </Box>
+        <Divider sx={{ my: 2.5 }} />
+        <Typography variant="overline" color="text.secondary">
+          ETIQUETAS
+        </Typography>
+        <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mt: 1 }}>
+          {project.tags?.length ? (
+            project.tags.map((tag, index) => (
+              <Chip
+                key={tag.id ?? `${tag.name}-${index}`}
+                size="small"
+                label={tag.name || "Etiqueta"}
+                sx={{
+                  bgcolor: tag.color ? alpha(tag.color, 0.14) : undefined,
+                  borderColor: tag.color || undefined,
+                }}
+                variant="outlined"
+              />
+            ))
+          ) : (
+            <Typography variant="body2" color="text.secondary">
+              Este proyecto todavía no tiene etiquetas.
+            </Typography>
+          )}
         </Stack>
-
-        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-          <Chip label="Resumen" variant="outlined" />
-          <Chip label={`Columnas: ${project.columns?.length || 0}`} variant="outlined" />
-          <Chip
-            label={`Con tareas: ${
-              project.columns?.reduce((acc, c) => acc + ((c.tasks?.length || 0) > 0 ? 1 : 0), 0) || 0
-            }`}
-            variant="outlined"
-          />
-        </Stack>
-      </Card>
-    </Box>
+        <Divider sx={{ my: 2.5 }} />
+        <Typography variant="overline" color="text.secondary">
+          MIEMBROS DEL PROYECTO
+        </Typography>
+        {members.length ? (
+          <Box
+            sx={{
+              mt: 1.5,
+              display: "grid",
+              gridTemplateColumns: {
+                xs: "1fr",
+                sm: "repeat(auto-fit, minmax(240px, 1fr))",
+              },
+              gap: 1.25,
+            }}
+          >
+            {members.map((member) => {
+              const name =
+                `${member.first_name || ""} ${member.last_name || ""}`.trim() ||
+                member.email;
+              return (
+                <Paper
+                  key={member.id}
+                  variant="outlined"
+                  sx={{
+                    p: 1.5,
+                    borderRadius: 2.5,
+                    bgcolor: "background.default",
+                    borderColor: "divider",
+                  }}
+                >
+                  <Stack direction="row" alignItems="center" spacing={1.25}>
+                    <ProtectedAvatar
+                      source={member.photo}
+                      alt={name}
+                      sx={{ width: 40, height: 40, fontSize: 13 }}
+                    >
+                      {member.first_name?.[0]}
+                      {member.last_name?.[0]}
+                    </ProtectedAvatar>
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography variant="body2" fontWeight={600} noWrap>
+                        {name}
+                      </Typography>
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{ overflowWrap: "anywhere" }}
+                      >
+                        {member.email || "Integrante del proyecto"}
+                      </Typography>
+                    </Box>
+                  </Stack>
+                </Paper>
+              );
+            })}
+          </Box>
+        ) : (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+            No se pudo cargar la lista de miembros. El proyecto registra{" "}
+            {assigned} {assigned === 1 ? "integrante" : "integrantes"}.
+          </Typography>
+        )}
+      </Paper>
+    </Stack>
   );
-};
-
-export default ProjectTab;
+}

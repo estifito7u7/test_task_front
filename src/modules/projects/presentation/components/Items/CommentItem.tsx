@@ -1,24 +1,25 @@
-// CommentItem.tsx - COLORES ORIGINALES + TOOLPAD SPACING
 import React, { useState } from "react";
-import { 
-  Box, 
-  Typography, 
-  IconButton, 
-  Stack, 
-  Avatar, 
-  TextField, 
+import {
+  Box,
   Button,
+  Collapse,
+  IconButton,
   Paper,
-  Collapse
+  Stack,
+  TextField,
+  Typography,
 } from "@mui/material";
-import { useTheme } from "@mui/material/styles";
-import ThumbUpAltIcon from "@mui/icons-material/ThumbUpAlt";
-import ThumbDownAltIcon from "@mui/icons-material/ThumbDownAlt";
-import EditIcon from "@mui/icons-material/Edit";
-import DeleteIcon from "@mui/icons-material/Delete";
-import ReplyIcon from "@mui/icons-material/Reply";
+import { alpha, useTheme } from "@mui/material/styles";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
-import CommentsService from "@/modules/projects/application/services/CommentsService";
+import ReplyOutlinedIcon from "@mui/icons-material/ReplyOutlined";
+import ThumbDownAltOutlinedIcon from "@mui/icons-material/ThumbDownAltOutlined";
+import ThumbUpAltOutlinedIcon from "@mui/icons-material/ThumbUpAltOutlined";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import ProtectedAvatar from "@/core/ui/components/ProtectedAvatar";
+import { useProtectedImage } from "@/core/ui/hooks/useProtectedImage";
+import { notify } from "@/core/ui/components/NotifyToast";
+import CommentsService from "@/modules/projects/composition/commentsService";
 import { CommentModel } from "@/modules/projects/domain/models/CommentModel";
 import { RootState } from "@/main/store/store";
 import { useSelector } from "react-redux";
@@ -31,16 +32,57 @@ interface Props {
   onReply: (comment: CommentModel) => void;
   onLocalUpdate: (comment: CommentModel) => void;
   onLocalDelete: (commentId: number) => void;
-  isReply?: boolean;
+  depth?: number;
 }
 
-const CommentItem: React.FC<Props> = ({ 
-  comment, 
-  evidence, 
-  onReply, 
+const CommentImage = ({ comment }: { comment: CommentModel }) => {
+  const source = useProtectedImage(comment.image_url);
+  if (!comment.image_url) return null;
+
+  return (
+    <Box sx={{ mt: comment.text?.trim() ? 1 : 0.75 }}>
+      {source ? (
+        <Box
+          component="a"
+          href={source}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Abrir imagen adjunta en tamaño completo"
+          sx={{ display: "inline-block", maxWidth: "100%", lineHeight: 0 }}
+        >
+          <Box
+            component="img"
+            src={source}
+            alt={`Imagen adjunta de ${comment.user?.first_name || "un integrante del equipo"}`}
+            sx={{
+              display: "block",
+              width: "auto",
+              maxWidth: "min(100%, 480px)",
+              maxHeight: 280,
+              objectFit: "contain",
+              borderRadius: 1.5,
+              border: "1px solid",
+              borderColor: "divider",
+              bgcolor: "background.default",
+            }}
+          />
+        </Box>
+      ) : (
+        <Typography variant="caption" color="text.secondary" role="status">
+          Cargando imagen…
+        </Typography>
+      )}
+    </Box>
+  );
+};
+
+const CommentItem: React.FC<Props> = ({
+  comment,
+  evidence,
+  onReply,
   onLocalUpdate,
   onLocalDelete,
-  isReply = false
+  depth = 0,
 }) => {
   const theme = useTheme();
   const user = useSelector((state: RootState) => state.auth.user);
@@ -49,142 +91,233 @@ const CommentItem: React.FC<Props> = ({
   const [editText, setEditText] = useState(comment.text);
   const [isReacting, setIsReacting] = useState(false);
   const [showReplies, setShowReplies] = useState(true);
-  
+
   const likes = comment.likes_count || 0;
   const dislikes = comment.dislikes_count || 0;
   const userReaction = comment.user_reaction?.type;
+  const replies = comment.replies || [];
+  const replyCount = Math.max(comment.replies_count || 0, replies.length);
+  const replyRegionId = `comment-${comment.id}-replies`;
+  const indent = depth === 1 ? 1 : depth === 2 ? 0.5 : 0;
 
-  // TU LÓGICA ORIGINAL - SIN CAMBIOS
   const handleReact = async (type: "like" | "dislike") => {
     if (isReacting) return;
     try {
       setIsReacting(true);
-      await CommentsService.postReaction({ 
-        comment: comment.id, 
-        type 
-      });
-    } catch (error) {
-      console.error("Error en reacción:", error);
+      await CommentsService.postReaction({ comment: comment.id, type });
+    } catch {
+      notify.error("No se pudo guardar la reacción.");
     } finally {
       setIsReacting(false);
     }
   };
 
   const handleUpdate = async () => {
+    const trimmed = editText.trim();
+    if (!trimmed && !comment.image_url) {
+      notify.error("El comentario no puede quedar vacío.");
+      return;
+    }
     try {
-      const updatedComment = await CommentsService.putComment(comment.id!, { 
-        text: editText 
+      const updatedComment = await CommentsService.putComment(comment.id, {
+        text: trimmed,
       });
       onLocalUpdate(updatedComment);
       setIsEditing(false);
-    } catch (error) {
-      console.error("Error actualizando:", error);
+    } catch {
+      notify.error("No se pudo actualizar el comentario.");
     }
   };
 
   const handleDelete = async () => {
-    if (!confirm("¿Eliminar este comentario?")) return;
+    if (!window.confirm("¿Eliminar este comentario?")) return;
     try {
-      await CommentsService.deleteComment(comment.id!);
-      onLocalDelete(comment.id!);
-    } catch (error) {
-      console.error("Error eliminando:", error);
+      await CommentsService.deleteComment(comment.id);
+      onLocalDelete(comment.id);
+    } catch {
+      notify.error("No se pudo eliminar el comentario.");
     }
   };
 
+  const author =
+    `${comment.user?.first_name || ""} ${comment.user?.last_name || ""}`.trim() ||
+    "Integrante del equipo";
+
   return (
-    <Box sx={{ pl: isReply ? 3 : 0 }}>
-      <Paper 
-        elevation={1} 
-        sx={{ 
-          p: theme.spacing(2), 
-          mb: theme.spacing(1),  
-          borderRadius: theme.spacing(1.5)  
+    <Box
+      sx={{
+        ml: indent,
+        pl: indent,
+        borderLeft: depth > 0 && depth <= 2 ? "2px solid" : "none",
+        borderColor: "divider",
+      }}
+    >
+      <Paper
+        component="article"
+        aria-label={`${depth > 0 ? "Respuesta" : "Comentario"} de ${author}`}
+        elevation={0}
+        sx={{
+          p: { xs: 1.1, sm: 1.25 },
+          borderRadius: 2,
+          border: "1px solid",
+          borderColor: "divider",
+          bgcolor:
+            depth > 0
+              ? alpha(theme.palette.background.paper, 0.72)
+              : "background.paper",
         }}
       >
-        <Stack direction="row" spacing={2} alignItems="flex-start">
-          <Avatar 
-            src={comment.user?.photo || undefined} 
-            sx={{ width: 40, height: 40 }}
+        <Stack direction="row" spacing={1.1} alignItems="flex-start">
+          <ProtectedAvatar
+            source={comment.user?.photo}
+            sx={{ width: 32, height: 32, fontSize: 13, flexShrink: 0 }}
           >
             {!comment.user?.photo && comment.user?.first_name?.[0]}
-          </Avatar>
+          </ProtectedAvatar>
 
-          <Box sx={{ flexGrow: 1 }}>
-            {/* Header - COLORES ORIGINALES */}
-            <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <Box>
-                <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-                  {comment.user?.first_name} {comment.user?.last_name}
-                </Typography>
-                <Typography variant="caption" color="text.secondary">
-                  {formatDateTimeCR(comment.created_at)}
-                  {isReply && <span> · Respuesta</span>}
-                </Typography>
-              </Box>
+          <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+            <Box
+              sx={{
+                display: "flex",
+                alignItems: "baseline",
+                flexWrap: "wrap",
+                columnGap: 0.75,
+              }}
+            >
+              <Typography
+                variant="subtitle2"
+                sx={{ fontWeight: 700, lineHeight: 1.3 }}
+              >
+                {author}
+              </Typography>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ lineHeight: 1.3 }}
+              >
+                {formatDateTimeCR(comment.created_at)}
+                {depth > 0 ? " · Respuesta" : ""}
+              </Typography>
             </Box>
 
-            {/* Contenido - COLORES ORIGINALES */}
             {isEditing ? (
-              <Box mt={1}>
+              <Box sx={{ mt: 1 }}>
                 <TextField
                   fullWidth
                   multiline
                   minRows={2}
+                  maxRows={5}
+                  size="small"
                   value={editText}
-                  onChange={(e) => setEditText(e.target.value)}
-                  sx={{ mb: 1 }}
+                  onChange={(event) => setEditText(event.target.value)}
+                  inputProps={{
+                    maxLength: 5000,
+                    "aria-label": "Editar comentario",
+                  }}
                 />
-                <Box display="flex" gap={1} justifyContent="flex-end">
-                  <Button size="small" onClick={() => setIsEditing(false)}>
+                <Box
+                  sx={{
+                    mt: 0.75,
+                    display: "flex",
+                    gap: 0.75,
+                    justifyContent: "flex-end",
+                  }}
+                >
+                  <Button
+                    size="small"
+                    color="inherit"
+                    onClick={() => {
+                      setEditText(comment.text);
+                      setIsEditing(false);
+                    }}
+                  >
                     Cancelar
                   </Button>
-                  <Button size="small" variant="contained" onClick={handleUpdate}>
+                  <Button
+                    size="small"
+                    variant="contained"
+                    onClick={handleUpdate}
+                  >
                     Guardar
                   </Button>
                 </Box>
               </Box>
             ) : (
-              <Typography variant="body2" sx={{ mt: 1, mb: 2 }}>
-                {comment.text}
-              </Typography>
+              <>
+                {comment.text?.trim() && (
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      mt: 0.7,
+                      whiteSpace: "pre-wrap",
+                      overflowWrap: "anywhere",
+                      lineHeight: 1.55,
+                    }}
+                  >
+                    {comment.text}
+                  </Typography>
+                )}
+                <CommentImage comment={comment} />
+              </>
             )}
 
-            {/* Acciones - COLORES ORIGINALES */}
-            <Stack direction="row" spacing={1} alignItems="center">
-              <IconButton size="small" onClick={() => onReply(comment)}>
-                <ReplyIcon fontSize="small" />
-              </IconButton>
-
-              <IconButton 
-                size="small" 
-                onClick={() => handleReact("like")}
-                color={userReaction === 'like' ? "primary" : "default"}  // ← ORIGINAL
+            <Stack
+              direction="row"
+              spacing={0.25}
+              alignItems="center"
+              flexWrap="wrap"
+              sx={{ mt: 0.65, ml: -0.5 }}
+            >
+              <IconButton
+                size="small"
+                onClick={() => onReply(comment)}
+                aria-label={`Responder a ${author}`}
               >
-                <ThumbUpAltIcon fontSize="small" />
-                <Typography variant="caption" sx={{ ml: 0.5 }}>
+                <ReplyOutlinedIcon fontSize="small" />
+              </IconButton>
+              <IconButton
+                size="small"
+                onClick={() => void handleReact("like")}
+                color={userReaction === "like" ? "primary" : "default"}
+                disabled={isReacting}
+                aria-label={`Me gusta. ${likes} reacciones`}
+                aria-pressed={userReaction === "like"}
+              >
+                <ThumbUpAltOutlinedIcon fontSize="small" />
+                <Typography variant="caption" sx={{ ml: 0.35 }}>
                   {likes}
                 </Typography>
               </IconButton>
-
-              <IconButton 
-                size="small" 
-                onClick={() => handleReact("dislike")}
-                color={userReaction === 'dislike' ? "error" : "default"}  // ← ORIGINAL
+              <IconButton
+                size="small"
+                onClick={() => void handleReact("dislike")}
+                color={userReaction === "dislike" ? "error" : "default"}
+                disabled={isReacting}
+                aria-label={`No me gusta. ${dislikes} reacciones`}
+                aria-pressed={userReaction === "dislike"}
               >
-                <ThumbDownAltIcon fontSize="small" />
-                <Typography variant="caption" sx={{ ml: 0.5 }}>
+                <ThumbDownAltOutlinedIcon fontSize="small" />
+                <Typography variant="caption" sx={{ ml: 0.35 }}>
                   {dislikes}
                 </Typography>
               </IconButton>
 
               {isOwner && !isEditing && (
                 <>
-                  <IconButton size="small" onClick={() => setIsEditing(true)}>
-                    <EditIcon fontSize="small" />
+                  <IconButton
+                    size="small"
+                    onClick={() => setIsEditing(true)}
+                    aria-label="Editar comentario"
+                  >
+                    <EditOutlinedIcon fontSize="small" />
                   </IconButton>
-                  <IconButton size="small" color="error" onClick={handleDelete}>
-                    <DeleteIcon fontSize="small" />
+                  <IconButton
+                    size="small"
+                    color="error"
+                    onClick={() => void handleDelete()}
+                    aria-label="Eliminar comentario"
+                  >
+                    <DeleteOutlineIcon fontSize="small" />
                   </IconButton>
                 </>
               )}
@@ -193,36 +326,41 @@ const CommentItem: React.FC<Props> = ({
         </Stack>
       </Paper>
 
-      {/* REPLIES - COLORES ORIGINALES */}
-      {comment.replies && comment.replies.length > 0 && (
-        <Box sx={{ pl: 3, mt: 1 }}>
-          <IconButton 
-            onClick={() => setShowReplies(!showReplies)}
+      {replyCount > 0 && (
+        <Box sx={{ mt: 0.4 }}>
+          <Button
             size="small"
-          >
-            <KeyboardArrowDownIcon 
-              sx={{ 
-                transform: showReplies ? "rotate(180deg)" : "rotate(0deg)", 
-                transition: "0.2s" 
-              }} 
-            />
-            <Typography variant="caption" sx={{ ml: 0.5 }}>
-              {showReplies ? "Ocultar" : "Mostrar"} {comment.replies.length} respuestas
-            </Typography>
-          </IconButton>
-
-          <Collapse in={showReplies}>
-            {comment.replies.map((reply: CommentModel) => (
-              <CommentItem
-                key={reply.id}
-                comment={reply}
-                evidence={evidence}
-                onReply={onReply}
-                onLocalUpdate={onLocalUpdate}
-                onLocalDelete={onLocalDelete}
-                isReply={true}
+            color="inherit"
+            onClick={() => setShowReplies((visible) => !visible)}
+            aria-expanded={showReplies}
+            aria-controls={replyRegionId}
+            startIcon={
+              <KeyboardArrowDownIcon
+                sx={{
+                  transform: showReplies ? "rotate(180deg)" : "none",
+                  transition: "transform 160ms ease",
+                }}
               />
-            ))}
+            }
+            sx={{ px: 0.75, color: "text.secondary", fontSize: 11 }}
+          >
+            {showReplies ? "Ocultar" : "Mostrar"} {replyCount}{" "}
+            {replyCount === 1 ? "respuesta" : "respuestas"}
+          </Button>
+          <Collapse in={showReplies} unmountOnExit>
+            <Stack id={replyRegionId} spacing={0.75} sx={{ mt: 0.35 }}>
+              {replies.map((reply) => (
+                <CommentItem
+                  key={reply.id}
+                  comment={reply}
+                  evidence={evidence}
+                  onReply={onReply}
+                  onLocalUpdate={onLocalUpdate}
+                  onLocalDelete={onLocalDelete}
+                  depth={depth + 1}
+                />
+              ))}
+            </Stack>
           </Collapse>
         </Box>
       )}

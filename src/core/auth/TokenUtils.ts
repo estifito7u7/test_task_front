@@ -1,9 +1,11 @@
-import { jwtDecode } from "jwt-decode";
+import { jwtDecode, JwtPayload } from "jwt-decode";
 
-export function isTokenExpired(token: string): boolean {
+export function isTokenExpired(token: string, skewSeconds = 30): boolean {
   try {
-    const decoded: any = jwtDecode(token);
-    return decoded.exp * 1000 < Date.now();
+    const { exp } = jwtDecode<JwtPayload>(token);
+    return (
+      typeof exp !== "number" || exp * 1000 <= Date.now() + skewSeconds * 1000
+    );
   } catch {
     return true;
   }

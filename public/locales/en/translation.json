@@ -17,7 +17,9 @@
     },
     "errors": {
       "general": "Error logging in",
-      "google": "Error logging in with Google"
+      "google": "Error logging in with Google",
+      "googleProviderConflict": "This email is already registered with a password. Sign in with your email and password.",
+      "passwordProviderConflict": "This email is registered with Google. Sign in with Google."
     }
   },
   "register": {
@@ -41,7 +43,8 @@
       "registered": "Registration successful"
     },
     "errors": {
-      "general": "Registration failed"
+      "general": "Registration failed",
+      "providerConflict": "This email is already registered. Sign in with the method you used to create the account."
     }
   },
 
@@ -61,6 +64,11 @@
   },
   "resetPassword": {
     "title": "Reset Password",
+    "subtitle": "Choose a new password to get back to your workspace.",
+    "eyebrow": "ACCOUNT SECURITY",
+    "securityTitle": "Your account, protected.",
+    "securityDescription": "Create a strong, unique password to help keep your workspace secure.",
+    "passwordHint": "Use at least 8 characters, including an uppercase letter, a lowercase letter, and a number.",
     "messages": {
       "success": "Password reset successfully",
       "error": "There was an error resetting the password",
@@ -69,7 +77,9 @@
     },
     "fields": {
       "password": "New Password",
-      "confirmPassword": "Confirm Password"
+      "confirmPassword": "Confirm Password",
+      "showPassword": "Show password",
+      "hidePassword": "Hide password"
     },
     "buttons": {
       "submit": "Reset Password"
@@ -94,15 +104,103 @@
     }
   },
 
+  "home": {
+    "eyebrow": "Workspace / Home",
+    "title": "Home",
+    "description": "An overview of your projects, tasks, and recent activity.",
+    "navigation": {
+      "panel": "Workspace dashboard. Use the up and down arrow keys to switch sections.",
+      "welcome": "Welcome",
+      "activity": "Activity",
+      "viewWelcome": "View welcome",
+      "viewActivity": "View activity"
+    },
+    "welcome": {
+      "eyebrow": "YOUR WORKSPACE",
+      "headline": {
+        "first": "Less noise.",
+        "second": "More clarity.",
+        "highlight": "Better results."
+      },
+      "description": "Your projects, your team, and the next step. All connected in one place.",
+      "buttons": {
+        "projects": "Go to my projects",
+        "activity": "View activity",
+        "exploreActivity": "Scroll to explore your activity"
+      },
+      "note": "Organize. Collaborate. Move forward.",
+      "preview": {
+        "eyebrow": "OVERVIEW",
+        "title": "Every task matters.",
+        "metrics": {
+          "activeProjects": "Active projects",
+          "completedTasks": "Completed tasks"
+        },
+        "workflow": {
+          "todo": "To do",
+          "inProgress": "In progress",
+          "done": "Done"
+        },
+        "footer": "A workflow with direction."
+      },
+      "footer": {
+        "workspace": "TEST TASK / WORKSPACE"
+      }
+    },
+
+    "activity": {
+      "eyebrow": "OVERVIEW",
+      "title": "Your activity, in perspective.",
+      "description": "A clear view of your projects' status.",
+      "progress": "Progress {progress}",
+      "backToWelcome": "Back to welcome",
+      "kpis": {
+        "activeProjects": "Active projects",
+        "inProgress": "In progress",
+        "completed": "Completed",
+        "pending": "Pending"
+      },
+      "error": {
+        "title": "We couldn't load your activity",
+        "description": "Try again to view your summary.",
+        "retry": "Try again"
+      },
+      "charts": {
+        "distribution": {
+          "title": "Task distribution",
+          "description": "Current work status",
+          "tasks": "tasks",
+          "empty": "No tasks yet"
+        },
+        "weekly": {
+          "title": "Weekly pace",
+          "description": "Tasks per day · last 7 days",
+          "series": "Tasks",
+          "empty": "No activity this week"
+        }
+      },
+      "footer": "All your data in one view."
+    }
+  },
+
   "templates": {
     "title": "Templates",
+    "eyebrow": "Your workflow library",
+    "description": "A good process starts with a good template.",
     "tabs": {
+      "label": "Template tabs",
       "myTemplates": "My Templates",
       "publicTemplates": "Public Templates"
     },
     "searchPlaceholder": "Search templates...",
     "noTemplates": "You have no templates.",
     "noPublicTemplates": "No public templates available.",
+    "actions": {
+      "create": "Create template",
+      "createFirst": "Create my first template",
+      "retry": "Try again",
+      "editTemplate": "Edit template"
+    },
     "menu": {
       "settings": "Options",
       "edit": "Edit",
@@ -111,14 +209,79 @@
       "unpublish": "Unpublish",
       "import": "Import"
     },
-    "previewTitle": "Template Preview {{name}}",
+    "previewTitle": "Preview of {{name}}",
+    "card": {
+      "columns_one": "{{count}} column",
+      "columns_other": "{{count}} columns",
+      "public": "Public",
+      "private": "Private",
+      "publishedBy": "Published by {{name}}",
+      "unknownPublisher": "Unknown user"
+    },
     "loading": "Loading templates...",
     "errorLoading": "Error loading templates",
+    "messages": {
+      "importSuccess": "Template imported successfully",
+      "alreadyImported": "You have already imported this template",
+      "ratingRequiresImport": "Import this template before rating it",
+      "unpublishSuccess": "Template unpublished successfully",
+      "importError": "Could not import the template",
+      "ratingError": "Could not rate the template"
+    },
+    "editor": {
+      "eyebrow": "Design your workflow",
+      "createTitle": "Create your next template",
+      "editTitle": "Edit your template",
+      "description": "Define the stages once. Reuse your workflow in every new project.",
+      "back": "My templates",
+      "importFiles": "Import files",
+      "save": "Save template",
+      "saveChanges": "Save changes",
+      "boardTitle": "Board structure",
+      "boardHint": "Drag to reorder · Edit to customize",
+      "columnCount_one": "{{count}} column",
+      "columnCount_other": "{{count}} columns",
+      "emptyTitle": "Your workflow starts here",
+      "emptyDescription": "Prepare a column below and drag it onto the board.",
+      "emptyImportHint": "You can also import your stages from a file.",
+      "newColumn": "NEW COLUMN",
+      "prepareColumn": "Prepare column",
+      "hoverHint": "Hover here to create a column",
+      "defaultColumn": "Column",
+      "numberedColumn": "Column {{number}}",
+      "moveToStagingError": "A board column cannot be moved to the preparation area",
+      "import": {
+        "method": "{{imported}} of {{total}}",
+        "success": "✅ {{count}} {{type}} columns imported to the board ({{method}})",
+        "emptyText": "❌ The TXT file is empty",
+        "invalidText": "❌ No valid columns were found in the TXT file",
+        "invalidSpreadsheet": "❌ No valid columns were found in Excel/ODS",
+        "processingError": "❌ Error processing file: {{message}}",
+        "disabled": "ℹ️ Import is disabled because you already have columns on the board",
+        "processing": "📤 Processing {{name}}..."
+      }
+    },
+    "column": {
+      "name": "Column name",
+      "confirmName": "Confirm name",
+      "closeEdit": "Close editing",
+      "editName": "Edit name",
+      "editNamed": "Edit {{name}}",
+      "delete": "Delete column",
+      "deleteNamed": "Delete {{name}}",
+      "dragHint": "Drag this column onto the board ↑",
+      "stage": "STAGE {{number}}",
+      "tasksHint": "Tasks will be added in your projects."
+    },
     "form": {
       "title": {
         "add": "Add Template",
         "edit": "Edit Template"
       },
+      "eyebrow": "TEMPLATE DETAILS",
+      "description": "Give this workflow an identity so you can find and reuse it easily.",
+      "boardStages": "Board stages · {{count}}",
+      "noColumns": "You haven't added any columns yet.",
       "fields": {
         "name": "Name",
         "description": "Description",
@@ -126,6 +289,7 @@
         "preview": "Preview"
       },
       "buttons": {
+        "cancel": "Cancel",
         "submitAdd": "Add",
         "submitUpdate": "Update"
       },
@@ -140,6 +304,99 @@
         "errorUpdate": "Error updating template"
       }
     }
+  },
+
+  "notifications": {
+    "title": "Notifications",
+    "badgeLabel": "Notifications: {{count}} unread",
+    "summary": "{{unread}} unread · {{count}} total",
+    "refresh": "Refresh notifications",
+    "markAllRead": "Mark all notifications as read",
+    "loading": "Loading notifications",
+    "loadError": "Could not update notifications.",
+    "actionError": "The action could not be completed. Please try again.",
+    "retry": "Retry",
+    "newNotification": "New notification",
+    "listLabel": "Notifications list",
+    "fallbackTitle": "Notification",
+    "itemLabel": "{{title}}, {{status}}",
+    "markRead": "Mark as read: {{title}}",
+    "open": "Open notification: {{title}} ({{status}})",
+    "read": "Read",
+    "unread": "Unread",
+    "readSuccess": "Notification marked as read",
+    "readAllSuccess": "All notifications marked as read",
+    "loadMore": "Load more ({{loaded}} of {{count}})",
+    "filters": {
+      "label": "Filter notifications",
+      "all": "All ({{count}})",
+      "unread": "Unread ({{count}})"
+    },
+    "empty": {
+      "title": "You're all caught up",
+      "description": "New notifications will appear here.",
+      "unreadTitle": "No unread notifications are loaded",
+      "unreadDescription": "There may be older notifications. Use “Load more” to fetch them."
+    },
+    "connection": {
+      "idle": "No session",
+      "connecting": "Connecting…",
+      "reconnecting": "Reconnecting…",
+      "open": "Connected",
+      "offline": "Offline",
+      "closed": "Disconnected",
+      "error": "Real-time updates unavailable",
+      "active": "Real-time connection is active"
+    }
+  },
+
+  "archived": {
+    "eyebrow": "Projects / Archive",
+    "title": "Archived projects",
+    "description": "Browse saved projects and restore the ones you want to resume.",
+    "projectCount_one": "project",
+    "projectCount_other": "projects",
+    "summaryTitle": "Your project archive",
+    "summaryDescription": "Find a project and pick up where you left off.",
+    "searchPlaceholder": "Search by name, code, or owner",
+    "searchLabel": "Search archived projects",
+    "priorityFilterLabel": "Filter by priority",
+    "priority": {
+      "all": "All",
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low",
+      "none": "No priority"
+    },
+    "actions": {
+      "back": "Back to projects",
+      "retry": "Retry",
+      "restore": "Restore",
+      "restoring": "Restoring"
+    },
+    "messages": {
+      "restoreSuccess": "Project restored",
+      "restoreError": "Could not restore the project"
+    },
+    "errorLoading": "Could not load archived projects.",
+    "loading": "Loading archived projects",
+    "emptyFiltered": "Try another search or priority.",
+    "emptyDefault": "Archived projects will appear here.",
+    "emptyTitle": "No projects to show",
+    "columns": {
+      "project": "PROJECT",
+      "owner": "OWNER",
+      "archived": "ARCHIVED",
+      "action": "ACTION"
+    },
+    "projectFallback": "Project",
+    "unnamedProject": "Untitled project",
+    "code": "Code {{code}}",
+    "noCode": "No code",
+    "noDescription": "No description",
+    "noOwner": "No owner",
+    "noDate": "No date",
+    "archiveDate": "Archive date"
   },
 
   "validates": {

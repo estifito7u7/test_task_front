@@ -1,5 +1,3 @@
-// Código completo con usuarios y permisos hardcodeados, TransferList y lógica de carga de permisos por usuario en ProjectForm
-
 import {
   Button,
   TextField,
@@ -22,7 +20,7 @@ import * as yup from "yup";
 import { Formik, FormikHelpers } from "formik";
 import { useEffect, useState } from "react";
 import { ProjectModel } from "@/modules/projects/domain/models/ProjectModel";
-import projectService from "@/modules/projects/application/services/ProjectService";
+import projectService from "@/modules/projects/composition/projectService";
 import { notify } from "@/core/ui/components/NotifyToast";
 import { convertToBase64 } from "@/core/utils/convertToBase64";
 import { useSelector } from "react-redux";
@@ -97,12 +95,16 @@ const ProjectForm = ({ handleRefreshData, handleCloseModal, project }) => {
         {/* TransferList (Permisos disponibles) */}
         <Grid item xs={4}>
           <Typography fontWeight="bold">Permisos Disponibles</Typography>
-          <Paper variant="outlined" sx={{ p: 2, height: 300, overflowY: "auto" }}>
+          <Paper
+            variant="outlined"
+            sx={{ p: 2, height: 300, overflowY: "auto" }}
+          >
             {MOCK_PERMISSIONS.map((perm) => (
               <Box key={perm.code} display="flex" alignItems="center">
                 <Checkbox
                   checked={
-                    userPermissions[selectedUserId]?.includes(perm.code) || false
+                    userPermissions[selectedUserId]?.includes(perm.code) ||
+                    false
                   }
                   onChange={() => togglePermission(perm.code)}
                   disabled={selectedUserId === null}
@@ -116,7 +118,10 @@ const ProjectForm = ({ handleRefreshData, handleCloseModal, project }) => {
         {/* Permisos asignados */}
         <Grid item xs={4}>
           <Typography fontWeight="bold">Permisos Asignados</Typography>
-          <Paper variant="outlined" sx={{ p: 2, height: 300, overflowY: "auto" }}>
+          <Paper
+            variant="outlined"
+            sx={{ p: 2, height: 300, overflowY: "auto" }}
+          >
             {selectedUserId &&
               (userPermissions[selectedUserId]?.length > 0 ? (
                 userPermissions[selectedUserId].map((pCode) => {
@@ -124,7 +129,9 @@ const ProjectForm = ({ handleRefreshData, handleCloseModal, project }) => {
                   return <Typography key={pCode}>• {perm?.label}</Typography>;
                 })
               ) : (
-                <Typography color="text.secondary">Sin permisos asignados</Typography>
+                <Typography color="text.secondary">
+                  Sin permisos asignados
+                </Typography>
               ))}
           </Paper>
         </Grid>

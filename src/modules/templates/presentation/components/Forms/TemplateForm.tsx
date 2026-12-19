@@ -1,27 +1,53 @@
-import { Button, TextField, Typography, Box, Grid } from "@mui/material";
-import * as yup from "yup";
-import { useFormik } from "formik";
 import { useEffect, useState } from "react";
+import type { ChangeEvent } from "react";
+import ImageOutlinedIcon from "@mui/icons-material/ImageOutlined";
+import {
+  Box,
+  Button,
+  Chip,
+  FormHelperText,
+  Grid,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { alpha } from "@mui/material/styles";
+import { useFormik } from "formik";
 import { useTranslation } from "react-i18next";
-import { notify } from "@/core/ui/components/NotifyToast";
-import { TemplateModel } from "@/modules/templates/domain/models/TemplateModel";
-import templatesService from "@/modules/templates/application/services/TemplatesService";
-
-interface Column {
-  id: string;
-  name: string;
-}
+import * as yup from "yup";
+import { useProtectedImage } from "@/core/ui/hooks/useProtectedImage";
+import AppForm from "../../../../../core/ui/components/AppForm";
+import { notify } from "../../../../../core/ui/components/NotifyToast";
+import templatesService from "../../../composition/templatesService";
+import type {
+  TemplateColumn,
+  TemplateModel,
+} from "../../../domain/models/TemplateModel";
+import type { TemplateInput } from "../../../domain/models/TemplateInput";
+import {
+  IMAGE_FILE_ACCEPT,
+  validateImageUpload,
+} from "@/core/utils/imageUploadValidation";
 
 interface Props {
   handleCloseModal: () => void;
-  kanbanColumns: Column[];
+  kanbanColumns: TemplateColumn[];
   template: TemplateModel | null;
   onRefresh: () => void;
 }
 
-const TemplateForm = ({ handleCloseModal, kanbanColumns, template, onRefresh }: Props) => {
+const TemplateForm = ({
+  handleCloseModal,
+  kanbanColumns,
+  template,
+  onRefresh,
+}: Props) => {
   const { t } = useTranslation();
   const [preview, setPreview] = useState<string | null>(null);
+  const [imageError, setImageError] = useState("");
+  const storedImage = useProtectedImage(
+    typeof template?.image === "string" ? template.image : null,
+  );
+  const imagePreview = preview ?? storedImage;
 
   const [templateForm] = useState<TemplateModel>({
     name: "",
@@ -32,24 +58,29 @@ const TemplateForm = ({ handleCloseModal, kanbanColumns, template, onRefresh }: 
 
   const validationSchema = yup.object({
     name: yup.string().required(t("templates.form.validation.nameRequired")),
-    description: yup.string().required(t("templates.form.validation.descriptionRequired")),
+    description: yup
+      .string()
+      .required(t("templates.form.validation.descriptionRequired")),
   });
 
-  const convertTemplateToFormData = ({ name, description, image }: TemplateModel): FormData => {
-    const formData = new FormData();
-    formData.append("name", name!.trim());
-    formData.append("description", description?.trim() || "");
-    image instanceof File && formData.append("image", image);
-    kanbanColumns?.forEach((col: Column, i: number) => {
-      if (col.name) formData.append(`columns[${i}]`, col.name.trim());
-    });
-    return formData;
+  const toTemplateInput = ({
+    name,
+    description,
+    image,
+  }: TemplateModel): TemplateInput => {
+    return {
+      name: name?.trim() ?? "",
+      description: description?.trim() ?? "",
+      image: image instanceof File ? image : undefined,
+      columns: kanbanColumns
+        .filter((col) => col.name)
+        .map((col) => col.name!.trim()),
+    };
   };
 
   const handlePost = async (prop: TemplateModel) => {
     try {
-      const formData = convertTemplateToFormData(prop);
-      await templatesService.postTemplate(formData);
+      await templatesService.postTemplate(toTemplateInput(prop));
       notify.success(t("templates.form.notifications.successAdd"));
     } catch (error) {
       console.error("Error", error);
@@ -62,8 +93,7 @@ const TemplateForm = ({ handleCloseModal, kanbanColumns, template, onRefresh }: 
 
   const handlePut = async (prop: TemplateModel) => {
     try {
-      const formData = convertTemplateToFormData(prop);
-      await templatesService.putTemplate(prop.id!, formData);
+      await templatesService.putTemplate(prop.id!, toTemplateInput(prop));
       notify.success(t("templates.form.notifications.successUpdate"));
     } catch (error) {
       console.error("Error", error);
@@ -75,11 +105,18 @@ const TemplateForm = ({ handleCloseModal, kanbanColumns, template, onRefresh }: 
   };
 
   const handleImageChange = (
-    event: React.ChangeEvent<HTMLInputElement>,
-    setFieldValue: (field: string, value: any) => void
+    event: ChangeEvent<HTMLInputElement>,
+    setFieldValue: (field: string, value: File) => void,
   ) => {
     const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
     if (file) {
+      const validationError = validateImageUpload(file);
+      if (validationError) {
+        setImageError(validationError);
+        return;
+      }
+      setImageError("");
       setFieldValue("image", file);
       const reader = new FileReader();
       reader.onloadend = () => setPreview(reader.result as string);
@@ -92,6 +129,13 @@ const TemplateForm = ({ handleCloseModal, kanbanColumns, template, onRefresh }: 
     enableReinitialize: true,
     validationSchema,
     onSubmit: async (values) => {
+      if (values.image instanceof File) {
+        const validationError = validateImageUpload(values.image);
+        if (validationError) {
+          setImageError(validationError);
+          return;
+        }
+      }
       if (!template) {
         handlePost(values);
       } else {
@@ -99,27 +143,89 @@ const TemplateForm = ({ handleCloseModal, kanbanColumns, template, onRefresh }: 
       }
     },
   });
+  const { setValues } = formik;
 
   useEffect(() => {
-    if (template) {
-      formik.setValues(template);
-      setPreview((template.image as string | null) || null);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [template]);
+    if (!template) return;
+
+    void setValues(template);
+  }, [template, setValues]);
 
   return (
-    <Box sx={{ width: "100%" }}>
-      <form onSubmit={formik.handleSubmit}>
+    <Box
+      sx={{
+        width: "100%",
+        "& .MuiInputBase-root": { fontSize: 14 },
+        "& .MuiInputLabel-root": { fontSize: 14 },
+      }}
+    >
+      <AppForm onSubmit={formik.handleSubmit}>
+        <Typography
+          variant="overline"
+          sx={{
+            fontSize: 10,
+            letterSpacing: ".15em",
+            color: "primary.main",
+            fontWeight: 700,
+          }}
+        >
+          {t("templates.form.eyebrow")}
+        </Typography>
         <Typography
           variant="h5"
-          mb={3}
-          textAlign="center"
-          fontWeight={600}
-          color="primary"
+          mb={1}
+          textAlign="left"
+          fontWeight={700}
+          sx={{ letterSpacing: "-.03em", mt: 0.5 }}
         >
-          {template ? t("templates.form.title.edit") : t("templates.form.title.add")}
+          {template
+            ? t("templates.form.title.edit")
+            : t("templates.form.title.add")}
         </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          {t("templates.form.description")}
+        </Typography>
+        <Box
+          sx={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: 0.75,
+            mb: 3,
+            p: 1.5,
+            border: "1px solid",
+            borderColor: "divider",
+            borderRadius: 2,
+            bgcolor: "background.default",
+            maxHeight: 100,
+            overflowY: "auto",
+          }}
+        >
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ width: "100%" }}
+          >
+            {t("templates.form.boardStages", { count: kanbanColumns.length })}
+          </Typography>
+          {kanbanColumns.map((column) => (
+            <Chip
+              key={column.id}
+              size="small"
+              label={column.name}
+              sx={{
+                fontSize: 11,
+                bgcolor: "background.paper",
+                border: "1px solid",
+                borderColor: "divider",
+              }}
+            />
+          ))}
+          {!kanbanColumns.length && (
+            <Typography variant="caption" color="text.secondary">
+              {t("templates.form.noColumns")}
+            </Typography>
+          )}
+        </Box>
 
         <Grid container spacing={2}>
           <Grid item xs={12}>
@@ -129,6 +235,7 @@ const TemplateForm = ({ handleCloseModal, kanbanColumns, template, onRefresh }: 
               name="name"
               value={formik.values.name}
               onChange={formik.handleChange}
+              onBlur={formik.handleBlur}
               error={formik.touched.name && Boolean(formik.errors.name)}
               helperText={formik.touched.name && formik.errors.name}
               sx={{ "& .MuiInputBase-root": { borderRadius: 2 } }}
@@ -144,39 +251,64 @@ const TemplateForm = ({ handleCloseModal, kanbanColumns, template, onRefresh }: 
               minRows={3}
               value={formik.values.description}
               onChange={formik.handleChange}
-              error={formik.touched.description && Boolean(formik.errors.description)}
-              helperText={formik.touched.description && formik.errors.description}
+              onBlur={formik.handleBlur}
+              error={
+                formik.touched.description && Boolean(formik.errors.description)
+              }
+              helperText={
+                formik.touched.description && formik.errors.description
+              }
               sx={{ "& .MuiInputBase-root": { borderRadius: 2 } }}
             />
           </Grid>
 
           <Grid item xs={12} sx={{ textAlign: "center" }}>
-            <input
-              accept="image/*"
-              style={{ display: "none" }}
-              id="image-upload"
-              type="file"
-              onChange={(e) => handleImageChange(e, formik.setFieldValue)}
-            />
-            <label htmlFor="image-upload">
-              <Button
-                fullWidth
-                variant="outlined"
-                component="span"
-                sx={{
-                  borderRadius: 2,
-                  px: 3,
-                  py: 1.2,
-                  textTransform: "none",
-                  fontWeight: 500,
-                  "&:hover": { bgcolor: "primary.light", color: "white" },
+            <Button
+              component="label"
+              fullWidth
+              variant="outlined"
+              startIcon={<ImageOutlinedIcon />}
+              sx={{
+                borderStyle: "dashed",
+                borderColor: "divider",
+                borderRadius: 2,
+                minHeight: 66,
+                bgcolor: (theme) => alpha(theme.palette.primary.main, 0.025),
+                color: "text.secondary",
+                "&:hover": {
+                  borderStyle: "dashed",
+                  borderColor: "primary.main",
+                  bgcolor: (theme) => alpha(theme.palette.primary.main, 0.06),
+                },
+              }}
+            >
+              {t("templates.form.fields.image")}
+              <input
+                accept={IMAGE_FILE_ACCEPT}
+                style={{
+                  position: "absolute",
+                  width: 1,
+                  height: 1,
+                  padding: 0,
+                  overflow: "hidden",
+                  clipPath: "inset(50%)",
                 }}
-              >
-                {t("templates.form.fields.image")}
-              </Button>
-            </label>
+                id="template-image-upload"
+                type="file"
+                aria-describedby={
+                  imageError ? "template-image-error" : undefined
+                }
+                onChange={(e) => handleImageChange(e, formik.setFieldValue)}
+              />
+            </Button>
 
-            {preview && (
+            {imageError && (
+              <FormHelperText id="template-image-error" error sx={{ mt: 1 }}>
+                {imageError}
+              </FormHelperText>
+            )}
+
+            {imagePreview && (
               <Box
                 mt={2}
                 sx={{
@@ -185,7 +317,7 @@ const TemplateForm = ({ handleCloseModal, kanbanColumns, template, onRefresh }: 
                   overflow: "hidden",
                   border: "1px solid",
                   borderColor: "divider",
-                  boxShadow: 2,
+                  boxShadow: "none",
                   width: "100%",
                   maxWidth: 350,
                 }}
@@ -200,12 +332,12 @@ const TemplateForm = ({ handleCloseModal, kanbanColumns, template, onRefresh }: 
                 </Typography>
                 <Box
                   component="img"
-                  src={preview}
-                  alt="Preview"
+                  src={imagePreview}
+                  alt={t("templates.form.fields.preview")}
                   sx={{
                     display: "block",
                     width: "100%",
-                    height: 220,
+                    height: 150,
                     objectFit: "cover",
                   }}
                 />
@@ -214,27 +346,45 @@ const TemplateForm = ({ handleCloseModal, kanbanColumns, template, onRefresh }: 
           </Grid>
 
           <Grid item xs={12}>
-            <Button
-              fullWidth
-              variant="contained"
-              color="primary"
-              type="submit"
+            <Box
               sx={{
-                mt: 2,
-                py: 1.5,
-                borderRadius: 2,
-                fontWeight: 600,
-                fontSize: 16,
-                textTransform: "none",
-                boxShadow: 3,
-                "&:hover": { boxShadow: 6 },
+                display: "flex",
+                gap: 1,
+                justifyContent: "flex-end",
+                borderTop: "1px solid",
+                borderColor: "divider",
+                pt: 2,
+                mt: 1,
               }}
             >
-              {template ? t("templates.form.buttons.submitUpdate") : t("templates.form.buttons.submitAdd")}
-            </Button>
+              <Button
+                onClick={handleCloseModal}
+                sx={{ color: "text.secondary" }}
+              >
+                {t("templates.form.buttons.cancel")}
+              </Button>
+              <Button
+                variant="contained"
+                color="primary"
+                type="submit"
+                sx={{
+                  py: 1,
+                  borderRadius: 2,
+                  fontWeight: 600,
+                  fontSize: 14,
+                  textTransform: "none",
+                  boxShadow: "none",
+                  "&:hover": { boxShadow: "none" },
+                }}
+              >
+                {template
+                  ? t("templates.form.buttons.submitUpdate")
+                  : t("templates.form.buttons.submitAdd")}
+              </Button>
+            </Box>
           </Grid>
         </Grid>
-      </form>
+      </AppForm>
     </Box>
   );
 };

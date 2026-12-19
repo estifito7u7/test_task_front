@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import "./css/App.css";
 import { Provider } from "react-redux";
 import { store } from "../store/store";
-import AppRouter from "../router/appRouter.router";
+import AppRouter from "../router/appRouter.router.tsx";
 
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import { ToastContainer } from "react-toastify";
@@ -12,7 +12,6 @@ import { LanguageProvider } from "../I18n/hooks/useLocalization";
 import { AuthProvider } from "@/core/context/AuthProvider";
 import { WebSocketProvider } from "@/core/websocket/WebSocketProvider";
 import NotificationListener from "@/core/notifications/NotificationListener";
-
 
 function App() {
   return (
@@ -24,7 +23,6 @@ function App() {
               <LanguageProvider>
                 <AppRouter />
 
-            
                 <NotificationListener />
 
                 <ToastContainer

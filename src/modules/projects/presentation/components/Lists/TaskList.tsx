@@ -1,7 +1,16 @@
-import { Box, Chip, Divider, List, Paper, Stack, Typography, useTheme } from "@mui/material";
+import {
+  Box,
+  Chip,
+  Divider,
+  List,
+  Paper,
+  Stack,
+  Typography,
+  useTheme,
+} from "@mui/material";
 import { ReviewTasksModel } from "@/modules/projects/domain/models/ReviewTasksModel";
-import { FilesModel } from "@/modules/projects/domain/models/FIlesModel";
-import TaskItem from "../Items/TaskItem";
+import { FilesModel } from "@/modules/projects/domain/models/FilesModel";
+import TaskItem from "../items/TaskItem";
 
 interface Props {
   title: string;
@@ -13,7 +22,15 @@ interface Props {
   onOpenFiles: (files: FilesModel[]) => void;
 }
 
-export default function TaskList({ title, tasks, isHistoryReadonly, onGood, onBad, onUndo, onOpenFiles }: Props) {
+export default function TaskList({
+  title,
+  tasks,
+  isHistoryReadonly,
+  onGood,
+  onBad,
+  onUndo,
+  onOpenFiles,
+}: Props) {
   const theme = useTheme();
 
   const completedTask = tasks.filter((task) => task.status === "Completed");
@@ -68,7 +85,12 @@ export default function TaskList({ title, tasks, isHistoryReadonly, onGood, onBa
         flexDirection: "column",
       }}
     >
-      <Stack direction="row" justifyContent="space-between" alignItems="center" mb={1}>
+      <Stack
+        direction="row"
+        justifyContent="space-between"
+        alignItems="center"
+        mb={1}
+      >
         <Typography variant="subtitle1" fontWeight={700}>
           {title}
         </Typography>

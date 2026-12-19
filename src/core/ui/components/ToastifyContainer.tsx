@@ -1,7 +1,7 @@
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 const ToastifyContainer = () => {
-	return <ToastContainer />;
+  return <ToastContainer />;
 };
 
 export default ToastifyContainer;

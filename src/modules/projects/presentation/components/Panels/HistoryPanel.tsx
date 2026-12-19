@@ -38,9 +38,9 @@ export default function HistoryPanel({
   onSaveReview,
   onLoadHistory,
 }: Props) {
-  const [selectedHistoryId, setSelectedHistoryId] = React.useState<number | null>(
-    null
-  );
+  const [selectedHistoryId, setSelectedHistoryId] = React.useState<
+    number | null
+  >(null);
 
   const handleLoadHistory = (id: number) => {
     setSelectedHistoryId(id);
@@ -95,7 +95,11 @@ export default function HistoryPanel({
             placeholder="Ej: Sprint 12 - QA"
           />
           <Stack direction="row" spacing={1} justifyContent="flex-end" mt={2}>
-            <Button size="small" onClick={onClosePopover} sx={{ textTransform: "none" }}>
+            <Button
+              size="small"
+              onClick={onClosePopover}
+              sx={{ textTransform: "none" }}
+            >
               Cancelar
             </Button>
             <Button
@@ -132,7 +136,12 @@ export default function HistoryPanel({
                 }}
               >
                 <Stack spacing={0.8}>
-                  <Typography variant="subtitle2" fontWeight={700} noWrap title={item.name}>
+                  <Typography
+                    variant="subtitle2"
+                    fontWeight={700}
+                    noWrap
+                    title={item.name}
+                  >
                     {item.name}
                   </Typography>
                   <Typography variant="caption" color="text.secondary">

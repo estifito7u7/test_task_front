@@ -1,6 +1,4 @@
-
-
 export type TaskMoveProjectModel = {
-    project?:string 
-    column?:string
+  project?: string;
+  column?: string;
 };

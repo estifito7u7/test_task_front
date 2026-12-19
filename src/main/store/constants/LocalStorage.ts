@@ -1,6 +1,5 @@
 export enum LocalStorageTypes {
-	Language = "lenguage",
-	Theme = "theme",
-	Token = "theme",
-	
+  Language = "lenguage",
+  Theme = "theme",
+  Token = "token",
 }

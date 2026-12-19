@@ -1,3 +1,4 @@
+import { taskNestedFormSx } from "./taskNestedFormStyles";
 import {
   Button,
   Typography,
@@ -13,16 +14,17 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 import * as yup from "yup";
 import { useFormik } from "formik";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { notify } from "@/core/ui/components/NotifyToast";
 import { EvidenceModel } from "@/modules/projects/domain/models/EvidenceModel";
 import { TaskModel } from "@/modules/projects/domain/models/TaskModel";
-import evidenceService from "@/modules/projects/application/services/EvidencesService";
+import evidenceService from "@/modules/projects/composition/evidenceService";
 import { isEmptyObject } from "@/core/utils/EmptyObject";
 import { useDropzone } from "react-dropzone";
-import filesService from "@/modules/projects/application/services/FilesService";
-import { FilesModel } from "@/modules/projects/domain/models/FIlesModel";
-import TextareaAutosize from "@mui/material/TextareaAutosize";
+import filesService from "@/modules/projects/composition/filesService";
+import { FilesModel } from "@/modules/projects/domain/models/FilesModel";
+import TextField from "@mui/material/TextField";
+import { MAX_IMAGE_UPLOAD_BYTES } from "@/core/utils/imageUploadValidation";
 
 interface Props {
   task?: TaskModel;
@@ -31,17 +33,66 @@ interface Props {
   evidence?: EvidenceModel;
 }
 
-const MAX_FILE_SIZE_MB = 20;
-const ACCEPTED_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "application/pdf",
-  "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/vnd.ms-excel",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  "video/mp4",
-];
+const MAX_FILE_SIZE_MB = 15;
+const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
+const IMAGE_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp"]);
+const ACCEPTED_EXTENSIONS = new Set([
+  ...IMAGE_EXTENSIONS,
+  ".pdf",
+  ".doc",
+  ".docx",
+  ".xls",
+  ".xlsx",
+  ".mp4",
+  ".avi",
+  ".mov",
+]);
+const EVIDENCE_FILE_ACCEPT = {
+  "image/jpeg": [".jpg", ".jpeg"],
+  "image/png": [".png"],
+  "image/webp": [".webp"],
+  "application/pdf": [".pdf"],
+  "application/msword": [".doc"],
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [
+    ".docx",
+  ],
+  "application/vnd.ms-excel": [".xls"],
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [
+    ".xlsx",
+  ],
+  "video/mp4": [".mp4"],
+  "video/x-msvideo": [".avi"],
+  "video/quicktime": [".mov"],
+};
+
+const getExtension = (filename: string) => {
+  const dotIndex = filename.lastIndexOf(".");
+  return dotIndex >= 0 ? filename.slice(dotIndex).toLowerCase() : "";
+};
+
+const validateEvidenceFile = (file: File): string | null => {
+  const extension = getExtension(file.name);
+  if (!ACCEPTED_EXTENSIONS.has(extension)) {
+    return `${file.name}: el tipo de archivo no está permitido.`;
+  }
+
+  if (IMAGE_EXTENSIONS.has(extension)) {
+    if (file.type && !IMAGE_MIME_TYPES.has(file.type)) {
+      return `${file.name}: selecciona una imagen JPG, PNG o WEBP.`;
+    }
+    if (file.size > MAX_IMAGE_UPLOAD_BYTES) {
+      return `${file.name}: la imagen no puede superar los 5 MiB.`;
+    }
+    return null;
+  }
+
+  if (file.size > MAX_FILE_SIZE_BYTES) {
+    return `${file.name}: el archivo no puede superar los 15 MB.`;
+  }
+
+  return null;
+};
 
 const EvidenceForm = ({ onRefresh, onClose, task, evidence }: Props) => {
   const theme = useTheme();
@@ -59,22 +110,14 @@ const EvidenceForm = ({ onRefresh, onClose, task, evidence }: Props) => {
 
   const uploadFiles = async (evidenceId: number) => {
     for (const file of files) {
-      if (file.size > MAX_FILE_SIZE_MB * 1024 * 1024) {
-        notify.error(`${file.name} supera el tamaño permitido`);
+      const validationError = validateEvidenceFile(file);
+      if (validationError) {
+        notify.error(validationError);
         continue;
       }
-
-      if (!ACCEPTED_TYPES.includes(file.type)) {
-        notify.error(`${file.name} tiene un tipo no permitido`);
-        continue;
-      }
-
-      const formData = new FormData();
-      formData.append("evidence", evidenceId.toString());
-      formData.append("file", file);
 
       try {
-        await filesService.postFile(formData);
+        await filesService.postFile({ evidenceId, file });
         notify.success(`${file.name} subido correctamente`);
       } catch (error) {
         console.error(error);
@@ -140,26 +183,46 @@ const EvidenceForm = ({ onRefresh, onClose, task, evidence }: Props) => {
   });
 
   const onDrop = (acceptedFiles: File[]) => {
-    setFiles((prev) => [...prev, ...acceptedFiles]);
+    const validFiles = acceptedFiles.filter((file) => {
+      const validationError = validateEvidenceFile(file);
+      if (validationError) notify.error(validationError);
+      return !validationError;
+    });
+    if (validFiles.length) setFiles((prev) => [...prev, ...validFiles]);
   };
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
+    onDropRejected: (rejections) => {
+      rejections.forEach(({ file, errors }) => {
+        const validationError = validateEvidenceFile(file);
+        notify.error(
+          validationError ||
+            (errors[0]?.code === "file-too-large"
+              ? `${file.name}: el archivo no puede superar los 15 MB.`
+              : `${file.name}: el tipo de archivo no está permitido.`),
+        );
+      });
+    },
     multiple: true,
-    accept: ACCEPTED_TYPES.reduce(
-      (acc, type) => {
-        acc[type] = [];
-        return acc;
-      },
-      {} as { [key: string]: string[] }
-    ),
-    maxSize: MAX_FILE_SIZE_MB * 1024 * 1024,
+    accept: EVIDENCE_FILE_ACCEPT,
+    maxSize: MAX_FILE_SIZE_BYTES,
+    validator: (file) => {
+      const validationError = validateEvidenceFile(file);
+      return validationError
+        ? { code: "file-invalid", message: validationError }
+        : null;
+    },
   });
 
-  const getFiles = async () => {
-    const files = await filesService.getFiles(evidence!.id!);
-    setFilesBack(files.results);
-  };
+  const getFiles = useCallback(async () => {
+    if (!evidence?.id) return;
+    const response = await filesService.getFiles(evidence.id);
+    const normalized = Array.isArray(response)
+      ? response
+      : ((response as unknown as { results?: FilesModel[] }).results ?? []);
+    setFilesBack(normalized);
+  }, [evidence?.id]);
 
   useEffect(() => {
     if (!isEmptyObject(evidence)) {
@@ -171,177 +234,183 @@ const EvidenceForm = ({ onRefresh, onClose, task, evidence }: Props) => {
     if (!isEmptyObject(evidence) && formik.values.is_files) {
       getFiles();
     }
-  }, [evidence, formik.values.is_files]);
+  }, [evidence, formik.values.is_files, getFiles]);
 
   return (
-      <form onSubmit={formik.handleSubmit}>
-        <Typography
-          variant="h5"
-          mb={2}
-          textAlign="center"
-          fontWeight="bold"
-          color="primary"
-        >
-          {isEmptyObject(evidence) ? "Agregar Evidencia" : "Editar Evidencia"}
-        </Typography>
+    <Box component="form" onSubmit={formik.handleSubmit} sx={taskNestedFormSx}>
+      <Typography className="nested-form-eyebrow">
+        RESPALDO DE LA TAREA
+      </Typography>
+      <Typography
+        variant="h5"
+        className="nested-form-title"
+        mb={2}
+        textAlign="center"
+        fontWeight="bold"
+        color="primary"
+      >
+        {isEmptyObject(evidence) ? "Agregar Evidencia" : "Editar Evidencia"}
+      </Typography>
 
-        <Divider sx={{ mb: 2 }} />
+      <Typography className="nested-form-description">
+        Describe el avance y adjunta los archivos que respaldan tu trabajo.
+      </Typography>
 
-        <Grid container spacing={2}>
-          <Grid item xs={12}>
-            <Typography variant="subtitle1" mb={1}>
-              Comentario
-            </Typography>
-            <TextareaAutosize
-              minRows={4}
-              name="comment"
-              value={formik.values.comment}
-              onChange={formik.handleChange}
-              placeholder="Escribe tu comentario..."
-              style={{
-                width: "100%",
-                borderRadius: 8,
-                padding: "10px",
-                border: `1px solid ${theme.palette.divider}`,
-                fontFamily: "inherit",
-                fontSize: "0.95rem",
-               
-              }}
-            />
-            {formik.touched.comment && formik.errors.comment && (
-              <Typography color="error" variant="body2" mt={0.5}>
-                {formik.errors.comment}
-              </Typography>
-            )}
-          </Grid>
-
-          <Grid item xs={12}>
-            <FormControlLabel
-              control={
-                <Switch
-                  name="is_files"
-                  checked={formik.values.is_files}
-                  onChange={formik.handleChange}
-                  color="primary"
-                />
-              }
-              label="¿Agregar archivos?"
-            />
-          </Grid>
-
-          {formik.values.is_files && (
-            <Grid item xs={12}>
-              <Box
-                {...getRootProps()}
-                sx={{
-                  border: "2px dashed",
-                  borderColor: isDragActive
-                    ? theme.palette.primary.main
-                    : theme.palette.divider,
-                  borderRadius: 2,
-                  p: 3,
-                  textAlign: "center",
-                  transition: "all 0.2s ease",
-                  backgroundColor: isDragActive
-                    ? theme.palette.action.hover
-                    : "transparent",
-                  cursor: "pointer",
-                }}
-              >
-                <input {...getInputProps()} />
-                <UploadFileIcon
-                  color={isDragActive ? "primary" : "action"}
-                  sx={{ fontSize: 40, mb: 1 }}
-                />
-                <Typography variant="body1">
-                  {isDragActive
-                    ? "Suelta los archivos aquí..."
-                    : "Arrastra o haz clic para subir archivos"}
-                </Typography>
-                <Typography variant="caption" color="text.secondary">
-                  Tamaño máximo: {MAX_FILE_SIZE_MB} MB
-                </Typography>
-              </Box>
-
-              {files.length > 0 && (
-                <Box mt={2}>
-                  <Typography variant="subtitle1" mb={1}>
-                    Archivos seleccionados
-                  </Typography>
-                  {files.map((file, index) => (
-                    <Box
-                      key={index}
-                      sx={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        borderBottom: `1px solid ${theme.palette.divider}`,
-                        py: 1,
-                      }}
-                    >
-                      <Typography variant="body2">{file.name}</Typography>
-                      <IconButton
-                        color="error"
-                        size="small"
-                        onClick={() =>
-                          setFiles((prev) =>
-                            prev.filter((_, i) => i !== index)
-                          )
-                        }
-                      >
-                        <DeleteIcon fontSize="small" />
-                      </IconButton>
-                    </Box>
-                  ))}
-                </Box>
-              )}
-            </Grid>
-          )}
+      <Grid container spacing={2}>
+        <Grid item xs={12}>
+          <Typography variant="subtitle1" mb={1}>
+            Comentario
+          </Typography>
+          <TextField
+            fullWidth
+            multiline
+            minRows={4}
+            name="comment"
+            value={formik.values.comment}
+            onChange={formik.handleChange}
+            onBlur={formik.handleBlur}
+            placeholder="Describe tu evidencia…"
+            error={formik.touched.comment && Boolean(formik.errors.comment)}
+            helperText={formik.touched.comment && formik.errors.comment}
+            inputProps={{ "aria-label": "Comentario de la evidencia" }}
+          />
         </Grid>
 
-        {!isEmptyObject(evidence) && filesBack.length > 0 && (
-          <Box mt={3}>
-            <Divider sx={{ mb: 1 }} />
-            <Typography variant="h6" mb={1}>
-              Archivos existentes
-            </Typography>
-            {filesBack.map((file, index) => (
-              <Box
-                key={index}
-                sx={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  borderBottom: `1px solid ${theme.palette.divider}`,
-                  py: 1,
-                }}
-              >
-                <Typography variant="body2">{file.filename}</Typography>
-                <IconButton
-                  color="error"
-                  size="small"
-                  onClick={() => handleDelete(file)}
-                >
-                  <DeleteIcon fontSize="small" />
-                </IconButton>
-              </Box>
-            ))}
-          </Box>
-        )}
+        <Grid item xs={12}>
+          <FormControlLabel
+            control={
+              <Switch
+                name="is_files"
+                checked={formik.values.is_files}
+                onChange={formik.handleChange}
+                color="primary"
+              />
+            }
+            label="¿Agregar archivos?"
+          />
+        </Grid>
 
+        {formik.values.is_files && (
+          <Grid item xs={12}>
+            <Box
+              {...getRootProps()}
+              sx={{
+                border: "1px dashed",
+                borderColor: isDragActive
+                  ? theme.palette.primary.main
+                  : theme.palette.divider,
+                borderRadius: 2,
+                p: 3,
+                textAlign: "center",
+                transition: "all 0.2s ease",
+                backgroundColor: isDragActive
+                  ? theme.palette.action.hover
+                  : "transparent",
+                cursor: "pointer",
+              }}
+            >
+              <input {...getInputProps()} />
+              <UploadFileIcon
+                color={isDragActive ? "primary" : "action"}
+                sx={{ fontSize: 32, mb: 1 }}
+              />
+              <Typography variant="body2">
+                {isDragActive
+                  ? "Suelta los archivos aquí..."
+                  : "Arrastra o haz clic para subir archivos"}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Imágenes JPG, PNG o WEBP: 5 MiB. Otros archivos:{" "}
+                {MAX_FILE_SIZE_MB} MB.
+              </Typography>
+            </Box>
+
+            {files.length > 0 && (
+              <Box mt={2}>
+                <Typography variant="subtitle1" mb={1}>
+                  Archivos seleccionados
+                </Typography>
+                {files.map((file, index) => (
+                  <Box
+                    className="nested-file-row"
+                    key={index}
+                    sx={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      borderBottom: `1px solid ${theme.palette.divider}`,
+                      py: 1,
+                    }}
+                  >
+                    <Typography variant="body2">{file.name}</Typography>
+                    <IconButton
+                      color="error"
+                      size="small"
+                      onClick={() =>
+                        setFiles((prev) => prev.filter((_, i) => i !== index))
+                      }
+                    >
+                      <DeleteIcon fontSize="small" />
+                    </IconButton>
+                  </Box>
+                ))}
+              </Box>
+            )}
+          </Grid>
+        )}
+      </Grid>
+
+      {!isEmptyObject(evidence) && filesBack.length > 0 && (
+        <Box mt={3}>
+          <Divider sx={{ mb: 1 }} />
+          <Typography variant="h6" mb={1}>
+            Archivos existentes
+          </Typography>
+          {filesBack.map((file, index) => (
+            <Box
+              className="nested-file-row"
+              key={index}
+              sx={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                borderBottom: `1px solid ${theme.palette.divider}`,
+                py: 1,
+              }}
+            >
+              <Typography variant="body2">{file.filename}</Typography>
+              <IconButton
+                color="error"
+                size="small"
+                onClick={() => handleDelete(file)}
+              >
+                <DeleteIcon fontSize="small" />
+              </IconButton>
+            </Box>
+          ))}
+        </Box>
+      )}
+
+      <Box className="nested-form-footer">
         <Button
-          fullWidth
+          onClick={onClose}
+          disabled={formik.isSubmitting}
+          sx={{ color: "text.secondary" }}
+        >
+          Cancelar
+        </Button>
+        <Button
+          disabled={formik.isSubmitting}
           variant="contained"
           color="primary"
           type="submit"
-          sx={{ mt: 3, borderRadius: 2, textTransform: "none", py: 1.2 }}
+          sx={{ borderRadius: 2, textTransform: "none", py: 1.2 }}
         >
           {isEmptyObject(evidence) ? "Agregar Evidencia" : "Guardar Cambios"}
         </Button>
-      </form>
-   
+      </Box>
+    </Box>
   );
 };
 
 export default EvidenceForm;
-

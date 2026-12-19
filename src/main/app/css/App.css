@@ -1,68 +1,62 @@
 /* src/index.css o src/App.css */
 
-
 :root {
-	font-family: "Inter", sans-serif;
-	line-height: 1.5;
-	font-weight: 400;
+  font-family: "Manrope", "Segoe UI", Arial, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
 
-	color-scheme: light dark;
+  color-scheme: light;
 
-	font-synthesis: none;
-	text-rendering: optimizeLegibility;
-	-webkit-font-smoothing: antialiased;
-	-moz-osx-font-smoothing: grayscale;
-	-webkit-text-size-adjust: 100%;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-text-size-adjust: 100%;
 }
 
-
 a {
-	text-decoration: none;
+  text-decoration: none;
 }
 
 a:active,
 a:hover {
-	text-decoration: none;
+  text-decoration: none;
 }
 
-
-
-
 body {
-	color: #000;
-	margin: 0;
-	display: block;
-	place-items: center;
-	min-width: 320px;
-	width: 100%;
-	min-height: 100vh;
+  color: var(--text);
+  background-color: var(--background);
+  margin: 0;
+  display: block;
+  place-items: center;
+  min-width: 320px;
+  width: 100%;
+  min-height: 100vh;
 }
 
 body::-webkit-scrollbar {
-	-webkit-appearance: none;
+  -webkit-appearance: none;
 }
 
 body::-webkit-scrollbar:vertical {
-	width: 10px;
+  width: 10px;
 }
-
-
 
 body::-webkit-scrollbar-button:increment,
 body::-webkit-scrollbar-button {
-	display: none;
+  display: none;
 }
 
 body::-webkit-scrollbar:horizontal {
-	height: 10px;
+  height: 10px;
 }
 
 body::-webkit-scrollbar-thumb {
-	background-color: #7aa6f8;
+  background-color: var(--accent);
 }
 
 body::-webkit-scrollbar-track {
-	border-radius: 10px;
+  border-radius: 10px;
 }
 
 /*
@@ -72,38 +66,37 @@ body::-webkit-scrollbar-track {
   background-color: var(--multi-background) !important;
 } */
 
-
 /*calendar*/
 .fc .fc-daygrid-day-top {
-	justify-content: center;
+  justify-content: center;
 }
 
 .fc .fc-list-event-dot {
-	border: none;
+  border: none;
 }
 
 /* SCROLLBAR - START - */
 
 /* width */
 .fc-scroller::-webkit-scrollbar {
-	width: 10px;
-	background-color: #DCE6EF;
+  width: 10px;
+  background-color: var(--background);
 }
 
 /* Track */
 .fc-scroller::-webkit-scrollbar-track {
-	border-radius: 10px;
+  border-radius: 10px;
 }
 
 /* Handle */
 .fc-scroller::-webkit-scrollbar-thumb {
-	border-radius: 10px;
-	background-color: #CBD9E4;
+  border-radius: 10px;
+  background-color: var(--border);
 }
 
 /* Handle on hover */
 .fc-scroller::-webkit-scrollbar-thumb:hover {
-	border: 1px solid #B6C8D5;
+  border: 1px solid var(--text-muted);
 }
 
 /* Firefox Integration*/
@@ -115,35 +108,45 @@ body::-webkit-scrollbar-track {
 /* scrollbar multiyear */
 
 .fc-multiMonthYear-view::-webkit-scrollbar {
-	width: 10px;
-	background-color: #DCE6EF;
+  width: 10px;
+  background-color: var(--background);
 }
 
 .fc-multiMonthYear-view::-webkit-scrollbar-track {
-	border-radius: 10px;
+  border-radius: 10px;
 }
 
 .fc-multiMonthYear-view::-webkit-scrollbar-thumb {
-	border-radius: 10px;
-	background-color: #CBD9E4;
+  border-radius: 10px;
+  background-color: var(--border);
 }
 
 .fc-multiMonthYear-view::-webkit-scrollbar-thumb:hover {
-	border: 1px solid #B6C8D5;
+  border: 1px solid var(--text-muted);
 }
 
+.gantt-task-bar {
+  background-color: transparent; /* Darker task bar background */
+  border-color: #777;
+}
 
-
-    .gantt-task-bar {
-      background-color: transparent; /* Darker task bar background */
-      border-color: #777;
-    }
-
-
-	.gantt-vertical-container,
+.gantt-vertical-container,
 .gantt-horizontal-container,
 .gantt-background {
-  background: red !important;
+  background: var(--background) !important;
 }
 
 /*SCROLLBAR - END - */
+/* Let authentication pages fill the viewport, rather than size to their contents. */
+body:has(.auth-page) {
+  display: block;
+  width: 100%;
+}
+
+#root:has(.auth-page) {
+  width: 100%;
+  max-width: none;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+}

@@ -1,16 +1,18 @@
+import AppForm from "@/core/ui/components/AppForm";
 import { useState } from "react";
 import {
-  Typography,
   TextField,
   Button,
   CircularProgress,
   InputAdornment,
   IconButton,
+  Alert,
 } from "@mui/material";
-import { Visibility, VisibilityOff, LockReset } from "@mui/icons-material";
+import { Visibility, VisibilityOff, LockOutlined } from "@mui/icons-material";
+import axios from "axios";
 import { useFormik } from "formik";
 import * as yup from "yup";
-import authentificationService from "@/modules/authentification/application/services/AuthentificationService";
+import authentificationService from "@/modules/authentification/composition/authentificationService";
 import { useLanguage } from "@/main/I18n/hooks/useLocalization";
 import { required } from "@/main/I18n/helpers/validationFormsTranslate";
 
@@ -28,7 +30,6 @@ const ResetPasswordConfirmForm = ({ uid, token, onSuccess }: Props) => {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
 
-
   const validationSchema = yup.object({
     password: yup
       .string()
@@ -45,20 +46,19 @@ const ResetPasswordConfirmForm = ({ uid, token, onSuccess }: Props) => {
 
       try {
         const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
-        const response = await authentificationService.postPasswordResetConfirm(
+        await authentificationService.postPasswordResetConfirm(
           API_URL,
           token,
           uid,
-          values.password
+          values.password,
         );
-        if (response.status === 200) {
-          setMessage(t("resetPassword.messages.success"));
-          onSuccess();
-        }
-      } catch (err: any) {
-        setMessage(
-          err.response?.data?.error || t("resetPassword.messages.error")
-        );
+        setMessage(t("resetPassword.messages.success"));
+        onSuccess();
+      } catch (err: unknown) {
+        const errorMessage = axios.isAxiosError(err)
+          ? (err.response?.data as { error?: string } | undefined)?.error
+          : undefined;
+        setMessage(errorMessage || t("resetPassword.messages.error"));
       } finally {
         setLoading(false);
       }
@@ -68,26 +68,49 @@ const ResetPasswordConfirmForm = ({ uid, token, onSuccess }: Props) => {
   const handleTogglePassword = () => setShowPassword(!showPassword);
 
   return (
-    <form onSubmit={formik.handleSubmit}>
+    <AppForm onSubmit={formik.handleSubmit}>
       <TextField
         fullWidth
         type={showPassword ? "text" : "password"}
         label={t("resetPassword.fields.password")}
         {...formik.getFieldProps("password")}
-        margin="normal"
+        margin="dense"
         required
         error={formik.touched.password && Boolean(formik.errors.password)}
-        helperText={formik.touched.password && formik.errors.password}
-        sx={{ mb: 3, "& .MuiOutlinedInput-root": { borderRadius: 3 } }}
+        helperText={
+          formik.touched.password && formik.errors.password
+            ? formik.errors.password
+            : t("resetPassword.passwordHint")
+        }
+        sx={{
+          mb: 2.5,
+          "& .MuiOutlinedInput-root": {
+            minHeight: 56,
+            borderRadius: 2.5,
+            bgcolor: "background.default",
+            transition: "box-shadow 150ms ease, border-color 150ms ease",
+            "&.Mui-focused": {
+              boxShadow: (theme) => `0 0 0 3px ${theme.palette.primary.main}26`,
+            },
+          },
+        }}
         InputProps={{
           startAdornment: (
             <InputAdornment position="start">
-              <LockReset />
+              <LockOutlined color="action" />
             </InputAdornment>
           ),
           endAdornment: (
             <InputAdornment position="end">
-              <IconButton onClick={handleTogglePassword} edge="end">
+              <IconButton
+                onClick={handleTogglePassword}
+                edge="end"
+                aria-label={t(
+                  showPassword
+                    ? "resetPassword.fields.hidePassword"
+                    : "resetPassword.fields.showPassword",
+                )}
+              >
                 {showPassword ? <VisibilityOff /> : <Visibility />}
               </IconButton>
             </InputAdornment>
@@ -98,30 +121,47 @@ const ResetPasswordConfirmForm = ({ uid, token, onSuccess }: Props) => {
       <Button
         fullWidth
         variant="contained"
-        color="primary"
+        color="secondary"
         type="submit"
         disabled={loading}
         sx={{
-          borderRadius: 3,
+          minHeight: 50,
+          borderRadius: 2.5,
           fontWeight: 600,
-          fontSize: "16px",
-          color: "white",
-          boxShadow: "0px 4px 12px rgba(0,0,0,0.15)",
+          fontSize: "15px",
+          color: "secondary.contrastText",
+          boxShadow: "none",
+          transition: "transform 150ms ease, box-shadow 150ms ease",
           "&:hover": {
-            transform: "scale(1.02)",
-            boxShadow: "0 6px 16px rgba(0,0,0,0.2)",
+            transform: "translateY(-1px)",
+            boxShadow: (theme) =>
+              `0 8px 18px ${theme.palette.secondary.main}30`,
+          },
+          "&.Mui-disabled": {
+            color: "secondary.contrastText",
           },
         }}
       >
-        {loading ? <CircularProgress size={24} color="inherit" /> : t("resetPassword.buttons.submit")}
+        {loading ? (
+          <CircularProgress size={24} color="inherit" />
+        ) : (
+          t("resetPassword.buttons.submit")
+        )}
       </Button>
 
       {message && (
-        <Typography mt={2} textAlign="center" color="primary">
+        <Alert
+          severity={
+            message === t("resetPassword.messages.success")
+              ? "success"
+              : "error"
+          }
+          sx={{ mt: 2.5, borderRadius: 2 }}
+        >
           {message}
-        </Typography>
+        </Alert>
       )}
-    </form>
+    </AppForm>
   );
 };
 

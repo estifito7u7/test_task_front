@@ -1,0 +1,166 @@
+.collection-page {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  padding: 0 !important;
+  gap: 14px;
+}
+.collection-page > .collection-shell {
+  display: contents;
+}
+.collection-page .collection-heading {
+  flex: none;
+}
+.collection-page .collection-toolbar {
+  margin: 0;
+  flex: none;
+  gap: 8px;
+  padding: 6px;
+}
+.collection-page .collection-results {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  container-type: size;
+}
+.collection-results > [role="tabpanel"],
+.collection-results > [role="tabpanel"] > .MuiBox-root {
+  height: 100%;
+  padding-top: 0;
+}
+.collection-page .collection-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--collection-columns), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--collection-rows), minmax(0, 1fr));
+  gap: 12px;
+  height: 100%;
+  width: 100%;
+  margin: 0;
+}
+.collection-page .collection-grid > .MuiGrid-item {
+  padding: 0;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  max-width: none;
+}
+.collection-page .collection-grid > .collection-empty {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+}
+.collection-page .collection-grid .MuiSkeleton-root {
+  height: 100%;
+}
+.collection-page .collection-results > .MuiBox-root:not(.collection-grid) {
+  max-height: 100%;
+}
+.collection-page .collection-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  container-type: size;
+}
+.collection-page .collection-card:hover {
+  transform: none;
+}
+.collection-page .collection-card .MuiCardHeader-root {
+  padding: 8px 12px;
+  flex: none;
+  min-height: 50px;
+}
+.collection-page .collection-card .MuiCardHeader-avatar {
+  margin-right: 8px;
+}
+.collection-page .collection-card .MuiCardHeader-action {
+  margin-top: 0;
+}
+.collection-page .collection-card .MuiCardHeader-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.collection-page .collection-media {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+  width: 100%;
+  object-fit: cover;
+  overflow: hidden;
+}
+.collection-page .collection-card .MuiCardContent-root {
+  flex: none;
+  padding: 8px 12px;
+}
+.collection-page .collection-card .MuiCardContent-root > .MuiTypography-body2 {
+  height: 32px;
+  line-height: 16px;
+  -webkit-line-clamp: 2;
+  font-size: 11px;
+}
+.collection-page
+  .collection-card
+  .MuiCardContent-root
+  > .MuiTypography-caption {
+  margin-top: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.collection-page .collection-card .MuiCardContent-root > .MuiBox-root {
+  margin-top: 5px;
+}
+.collection-page .collection-card .MuiCardActions-root {
+  flex: none;
+  padding: 3px 10px;
+  min-height: 38px;
+}
+.collection-page .template-card-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.collection-page .collection-pagination {
+  flex: none;
+  margin-top: 0;
+}
+.collection-page .collection-pagination > .MuiPaper-root {
+  padding: 4px;
+}
+.collection-page .collection-empty > * {
+  height: 100%;
+  padding: 12px;
+  justify-content: center;
+}
+@container (max-height: 235px) {
+  .collection-card .MuiCardContent-root > .MuiTypography-body2 {
+    height: 16px !important;
+    -webkit-line-clamp: 1 !important;
+  }
+  .collection-card .collection-media > .MuiSvgIcon-root {
+    font-size: 28px;
+  }
+}
+@media (max-width: 599px) {
+  .collection-page {
+    gap: 12px;
+  }
+  .collection-page .collection-toolbar .MuiButton-root {
+    font-size: 11px;
+    padding: 6px 8px;
+  }
+  .collection-page .collection-toolbar .MuiButton-startIcon {
+    margin-right: 4px;
+  }
+  .collection-page .collection-toolbar .MuiTabs-root {
+    min-height: 36px;
+  }
+  .collection-page .collection-toolbar .MuiTab-root {
+    min-height: 36px;
+    padding: 6px 10px;
+  }
+}

@@ -2,7 +2,7 @@
 import HttpClient from "@/core/api/Http";
 import { AxiosResponse } from "axios";
 import { GroupRepository } from "../../domain/repositories/group.repository";
-import { GroupModel } from "../../domain/models/GroupModel";
+import { GroupModel, JoinGroupResult } from "../../domain/models/GroupModel";
 import { GroupSuggestedUserModel } from "../../domain/models/GroupSuggestedUserModel";
 
 export class GroupsHttpRepository implements GroupRepository {
@@ -30,35 +30,31 @@ export class GroupsHttpRepository implements GroupRepository {
       this.basepath,
       group,
     );
-    return response;
+    return response.data;
   }
-  async postGroupJoinByCode(code: string): Promise<AxiosResponse> {
+  async postGroupJoinByCode(code: string): Promise<JoinGroupResult> {
     const url = `${this.basepath}join_by_code/`;
-    const response = await this.httpClient.post<AxiosResponse>(url, {code:code});
-    return response;
+    const response = await this.httpClient.post<JoinGroupResult>(url, { code });
+    return response.data;
   }
-  async postInvidedJoinByUser(id: number ,user_id:number): Promise<AxiosResponse> {
+  async inviteGroupMember(id: number, user_id: number): Promise<void> {
     const url = `${this.basepath}${id}/invite_member/`;
-    const response = await this.httpClient.post<AxiosResponse>(url, {
-   user_id
+    await this.httpClient.post<void>(url, {
+      user_id,
     });
-    return response;
   }
-  async putGroup(id: number, code: string): Promise<AxiosResponse> {
+  async putGroup(id: number, code: string): Promise<void> {
     const url = `${this.basepath}${id}/`;
-    const response = await this.httpClient.patch<AxiosResponse>(url, code);
-    return response;
+    await this.httpClient.patch<void>(url, code);
   }
-  async deleteGroup(id: number): Promise<AxiosResponse> {
+  async deleteGroup(id: number): Promise<void> {
     const url = `${this.basepath}${id}/`;
-    const response = await this.httpClient.delete<AxiosResponse>(url);
-    return response;
+    await this.httpClient.delete<void>(url);
   }
-  async deleteGroupMember(id: number, member_id:number): Promise<AxiosResponse> {
+  async deleteGroupMember(id: number, member_id: number): Promise<void> {
     const url = `${this.basepath}${id}/remove_member/`;
-    const response = await this.httpClient.post<AxiosResponse>(url , {
-user_id: member_id
-});
-    return response;
+    await this.httpClient.post<void>(url, {
+      user_id: member_id,
+    });
   }
 }

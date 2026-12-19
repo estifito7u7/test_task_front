@@ -1,14 +1,17 @@
+import { appFormStyles } from "@/core/ui/components/appFormStyles";
+import { useTheme } from "@mui/material/styles";
 import { useState, useEffect } from "react";
 import { Button, Typography, Box } from "@mui/material";
 import { useNavigate, useParams } from "react-router-dom";
 import ReactCodeInput from "react-code-input";
-import authentificationService from "@/modules/authentification/application/services/AuthentificationService";
+import authentificationService from "@/modules/authentification/composition/authentificationService";
 import { notify } from "@/core/ui/components/NotifyToast";
 import { useLanguage } from "@/main/I18n/hooks/useLocalization";
 
 const RESEND_INTERVAL = 120;
 
 const ActivationForm = () => {
+  const theme = useTheme();
   const { t } = useLanguage();
   const { email } = useParams<{ email: string }>();
   const [code, setCode] = useState("");
@@ -16,18 +19,16 @@ const ActivationForm = () => {
   const [attemptsLeft, setAttemptsLeft] = useState(3);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    if (resendTimer > 0) {
-      const timer = setInterval(() => setResendTimer((prev) => prev - 1), 1000);
-      return () => clearInterval(timer);
-    }
-  }, [resendTimer]);
+
 
   const handleActivate = async () => {
     if (!email || code.length < 6) return;
 
     try {
-      await authentificationService.postActivateUser(code, decodeURIComponent(email));
+      await authentificationService.postActivateUser(
+        code,
+        decodeURIComponent(email),
+      );
       notify.success(t("activation.messages.success"));
       navigate("/");
     } catch (error: any) {
@@ -56,16 +57,27 @@ const ActivationForm = () => {
       setAttemptsLeft(3);
       setCode("");
     } catch (error: any) {
-      const msg = error.response?.data?.error || t("activation.messages.resendError");
+      const msg =
+        error.response?.data?.error || t("activation.messages.resendError");
       notify.error(msg);
     }
   };
 
   const formatTimer = (seconds: number) => {
-    const mins = Math.floor(seconds / 60).toString().padStart(2, "0");
+    const mins = Math.floor(seconds / 60)
+      .toString()
+      .padStart(2, "0");
     const secs = (seconds % 60).toString().padStart(2, "0");
     return `${mins}:${secs}`;
   };
+
+
+    useEffect(() => {
+    if (resendTimer > 0) {
+      const timer = setInterval(() => setResendTimer((prev) => prev - 1), 1000);
+      return () => clearInterval(timer);
+    }
+  }, [resendTimer]);
 
   return (
     <Box
@@ -75,22 +87,25 @@ const ActivationForm = () => {
       textAlign="center"
       minHeight="100vh"
       width="100vw"
-      bgcolor="#f9fafb"
+      bgcolor="background.default"
       px={2}
     >
       <Box
-        p={{ xs: 5, sm: 6 }}
-        borderRadius={6}
+        p={{ xs: 3, sm: 4 }}
+        borderRadius={3}
         width={{ xs: "100%", sm: 440, md: 500 }}
         maxWidth={550}
         sx={{
+          ...appFormStyles(theme),
+          border: "1px solid",
+          borderColor: "divider",
           boxShadow: { xs: "none", sm: "0 20px 40px rgba(0,0,0,0.15)" },
           transition: "all 0.3s ease",
           "&:hover": {
-            transform: { xs: "none", sm: "scale(1.02)" },
+            transform: "none",
             boxShadow: { xs: "none", sm: "0 25px 60px rgba(0,0,0,0.2)" },
           },
-          background: "linear-gradient(180deg, #ffffff 0%, #f1f3ff 100%)",
+          background: theme.palette.background.paper,
         }}
       >
         <Typography variant="h5" fontWeight="bold" gutterBottom>
@@ -117,11 +132,13 @@ const ActivationForm = () => {
             inputStyle={{
               fontFamily: "monospace",
               borderRadius: "8px",
-              border: "1px solid #ccc",
+              border: `1px solid ${theme.palette.divider}`,
+              color: theme.palette.text.primary,
+              backgroundColor: theme.palette.background.default,
               boxShadow: "0px 2px 4px rgba(0,0,0,0.05)",
               margin: "4px",
-              width: "50px",
-              height: "55px",
+              width: "clamp(30px, 8vw, 46px)",
+              height: "48px",
               fontSize: "22px",
               textAlign: "center",
             }}
@@ -138,7 +155,7 @@ const ActivationForm = () => {
             borderRadius: 3,
             fontWeight: 600,
             fontSize: "16px",
-            color: "white",
+            color: "primary.contrastText",
             boxShadow: "0px 4px 12px rgba(0,0,0,0.15)",
             "&:hover": {
               transform: "scale(1.02)",

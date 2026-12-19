@@ -1,21 +1,29 @@
 import dayjs from "dayjs";
+import duration from "dayjs/plugin/duration";
+import { COSTA_RICA_TIMEZONE, dayjsInCostaRica } from "@/core/utils/dateTime";
 
- export const getTimeLeft = (targetDate: string) => {
-    const now = dayjs();
-    const end = dayjs(targetDate);
-    const diffMs = end.diff(now);
+dayjs.extend(duration);
 
-    if (diffMs <= 0) return "Ya terminó";
+export const getTimeLeft = (targetDate: string) => {
+  const now = dayjs().tz(COSTA_RICA_TIMEZONE);
+  const end = /^\d{4}-\d{2}-\d{2}$/.test(targetDate)
+    ? dayjsInCostaRica(targetDate).endOf("day")
+    : dayjsInCostaRica(targetDate);
+  if (!end.isValid()) return "Fecha no válida";
+  const diffMs = end.diff(now);
 
-    const duration = dayjs.duration(diffMs);
-    const days = duration.days();
-    const hours = duration.hours();
-    const minutes = duration.minutes();
+  if (diffMs <= 0) return "Ya terminó";
 
-    const parts = [];
-    if (days > 0) parts.push(`${days} día${days !== 1 ? "s" : ""}`);
-    if (hours > 0) parts.push(`${hours} hora${hours !== 1 ? "s" : ""}`);
-    if (minutes > 0) parts.push(`${minutes} minuto${minutes !== 1 ? "s" : ""}`);
+  const timeLeft = dayjs.duration(diffMs);
+  const days = Math.floor(timeLeft.asDays());
+  const hours = timeLeft.hours();
+  const minutes = timeLeft.minutes();
 
-    return `Termina en ${parts.join(", ")}`;
-  };
+  const parts = [];
+  if (days > 0) parts.push(`${days} día${days !== 1 ? "s" : ""}`);
+  if (hours > 0) parts.push(`${hours} hora${hours !== 1 ? "s" : ""}`);
+  if (minutes > 0 || parts.length === 0)
+    parts.push(`${minutes} minuto${minutes !== 1 ? "s" : ""}`);
+
+  return `Termina en ${parts.join(", ")}`;
+};

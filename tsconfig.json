@@ -19,15 +19,9 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "esModuleInterop": true, // Asegúrate de que esto esté presente
-    "typeRoots": [
-      "./node_modules/@types",
-      "./types"
-    ]
+    "typeRoots": ["./node_modules/@types", "./types"]
   },
-  "include": [
-    "src",
-      "types/**/*"
-  ],
+  "include": ["src", "types/**/*"],
   "references": [
     {
       "path": "./tsconfig.node.json"

@@ -1,7 +1,5 @@
 import { UserModel } from "@/modules/authentification/domain/models/UserModel";
 
-
-
 // export type TaskModel = {
 //     id?: number;
 //     name?: string;
@@ -14,7 +12,7 @@ import { UserModel } from "@/modules/authentification/domain/models/UserModel";
 //     content?: string;
 //     position?: string;
 //     assign?:number[];
-//     column?:string 
+//     column?:string
 //     is_evidence?:boolean
 //     tags?: number[]
 //     project?:number
@@ -23,29 +21,28 @@ import { UserModel } from "@/modules/authentification/domain/models/UserModel";
 //     active?:boolean
 // };
 
-
 export type TaskModel = {
-    id?: number;
-    name?: string;
-    description?: string;
-    content?: string;
-    date_created?: string;
-    start_date?: string | null;
-    end_date?: string;
-    position?: number;
-    column?: string;
-    assign?: number[];
-    tags?: number[];
-    project?: number;
-    in_charge_id?: number;
-    in_charge?: UserModel;
-    priority?: string;
-    status?: string;
-    active?: boolean;
-    is_evidence?: boolean;
-    duration?: number;       
-    progress?: number;        
-    parent?: number | null;   
-    dependencies?: number[];
-    open?: boolean;           
+  id?: number;
+  name?: string;
+  description?: string;
+  content?: string;
+  date_created?: string;
+  start_date?: string | null;
+  end_date?: string;
+  position?: number;
+  column?: string;
+  assign?: number[];
+  tags?: number[];
+  project?: number;
+  in_charge_id?: number;
+  in_charge?: UserModel;
+  priority?: string;
+  status?: string;
+  active?: boolean;
+  is_evidence?: boolean;
+  duration?: number;
+  progress?: number;
+  parent?: number | null;
+  dependencies?: number[];
+  open?: boolean;
 };

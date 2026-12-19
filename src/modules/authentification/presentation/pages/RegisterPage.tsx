@@ -1,26 +1,45 @@
 import { Box, Typography, Link } from "@mui/material";
-import RegisterForm from "../components/Forms/RegisterForm";
-import Logo_Image_White from '@/main/assets/logo_white.png';
+import RegisterForm from "../components/forms/RegisterForm";
+import Logo_Image_White from "@/main/assets/logo_white.png";
 import { useLanguage } from "@/main/I18n/hooks/useLocalization";
-
 
 const RegisterPage = () => {
   const { t } = useLanguage();
 
   return (
-    <Box display="flex" height="100vh" width="100%" sx={{ flexDirection: { xs: "column", md: "row" } }}>
-
-      {/* Fondo  */}
+    <Box
+      className="auth-page"
+      display="flex"
+      minHeight="100dvh"
+      width="100%"
+      sx={{
+        flexDirection: { xs: "column", md: "row" },
+        minHeight: "100vh",
+        "@supports (height: 100dvh)": { minHeight: "100dvh" },
+        boxSizing: "border-box",
+        "& *": { boxSizing: "border-box" },
+        "& .MuiInputBase-input": { fontSize: { xs: "16px", sm: "1rem" } },
+        "& .MuiFormHelperText-root, & .MuiAlert-message": {
+          overflowWrap: "anywhere",
+        },
+        "& .MuiButton-root": { minHeight: 44 },
+        "& .MuiLink-root": { display: "inline-block", py: 0.5 },
+      }}
+    >
       <Box
         flex={1}
         sx={{
           position: "relative",
-          display: { xs: "none", md: "block" },
-          background: "linear-gradient(135deg, #4E83E3 0%, #74A6F8 100%)",
+          display: { xs: "none", md: "flex" },
+          minWidth: 0,
+          alignItems: "center",
+          justifyContent: "center",
+          p: { md: 3, lg: 5 },
+          background:
+            "linear-gradient(135deg, #6D4935 0%, #A16D4B 55%, #DCA077 100%)",
           overflow: "hidden",
         }}
       >
-        {/* Formas  */}
         <Box
           sx={{
             position: "absolute",
@@ -48,35 +67,41 @@ const RegisterPage = () => {
           }}
         />
 
-        {/* Contenedor centrado absoluto */}
         <Box
           sx={{
-            position: "absolute",
-            top: "50%",
-            left: "50%",
-            transform: "translate(-50%, -50%)",
+            position: "relative",
+            zIndex: 1,
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
             textAlign: "center",
             color: "white",
-            px: 4,
+            px: { md: 1, lg: 4 },
+            width: "100%",
+            maxWidth: { md: 540, lg: 620, xl: 720 },
           }}
         >
           <img
             src={Logo_Image_White}
             alt="TestTask Kanban Icon"
             style={{
-              width: "280px",
-              height: "280px",
-              filter: "drop-shadow(0 4px 12px rgba(0,0,0,0.5))",
+              width: "clamp(160px, 18vw, 280px)",
+              maxWidth: "100%",
+              height: "auto",
+              objectFit: "contain",
+              filter: "drop-shadow(0 6px 16px rgba(41,33,29,0.15))",
               borderRadius: "20px",
               marginBottom: "20px",
             }}
           />
           <Typography
             variant="h4"
-            sx={{ fontWeight: 600, textShadow: "0 3px 8px rgba(0,0,0,0.4)", lineHeight: 1.4 }}
+            sx={{
+              fontWeight: 600,
+              letterSpacing: "-0.02em",
+              fontSize: "clamp(1.5rem, 2.3vw, 2.125rem)",
+              lineHeight: 1.4,
+            }}
           >
             {t("register.createAccount")}
           </Typography>
@@ -84,31 +109,64 @@ const RegisterPage = () => {
       </Box>
 
       {/* Formulario  */}
-      <Box flex={1} display="flex" justifyContent="center" alignItems="center" px={3} bgcolor="#F8F9FF">
+      <Box
+        flex={1}
+        display="flex"
+        justifyContent="center"
+        alignItems="center"
+        px={{ xs: 1.5, sm: 3, md: 2.5, lg: 4 }}
+        py={{ xs: 2, sm: 4, md: 3, lg: 5 }}
+        sx={{
+          minWidth: 0,
+          width: { xs: "100%", md: "auto" },
+          "@media (max-height: 600px)": { py: 2, alignItems: "flex-start" },
+        }}
+        bgcolor="background.default"
+      >
         <Box
-          p={{ xs: 5, sm: 6 }}
-          borderRadius={6}
-          width={{ xs: "100%", sm: 440, md: 500 }}
-          maxWidth={550}
+          p={{ xs: 2, sm: 4, md: 3, lg: 4, xl: 5 }}
+          borderRadius={4}
+          width="100%"
+          maxWidth={{ xs: 480, lg: 560, xl: 640 }}
           sx={{
-            boxShadow: { xs: "none", sm: "0 20px 40px rgba(0,0,0,0.15)" },
-            transition: "all 0.3s ease",
-            "&:hover": {
-              transform: { xs: "none", sm: "scale(1.02)" },
-              boxShadow: { xs: "none", sm: "0 25px 60px rgba(0,0,0,0.2)" },
-            },
-            background: "linear-gradient(180deg, #ffffff 0%, #f1f3ff 100%)",
+            minWidth: 0,
+            overflowWrap: "anywhere",
+            borderRadius: { xs: 3, sm: 4 },
+            border: "1px solid",
+            borderColor: "divider",
+            boxShadow: { xs: "none", sm: "0 12px 36px rgba(41,33,29,0.06)" },
+            bgcolor: "background.paper",
+            "& .MuiLink-root": { fontWeight: 600, textUnderlineOffset: "3px" },
           }}
         >
+          <Typography
+            variant="h5"
+            sx={{
+              fontWeight: 700,
+              color: "text.primary",
+              letterSpacing: "-0.02em",
+              mb: 1,
+            }}
+          >
+            {t("register.buttons.submit")}
+          </Typography>
           <RegisterForm />
-          <Typography textAlign="center" mt={3} sx={{ fontSize: "14px", color: "#4A5568" }}>
-            {t("register.alreadyHaveAccount")} <Link href="/">{t("register.login")}</Link>
+          <Typography
+            textAlign="center"
+            mt={3}
+            sx={{ fontSize: "14px", color: "text.secondary" }}
+          >
+            {t("register.alreadyHaveAccount")}{" "}
+            <Link href="/">{t("register.login")}</Link>
           </Typography>
         </Box>
       </Box>
 
       <style>
         {`
+          @media (prefers-reduced-motion: reduce) {
+            .auth-page * { animation: none !important; }
+          }
           @keyframes float1 {
             0% { transform: translateY(0px) rotate(45deg); }
             50% { transform: translateY(-25px) rotate(45deg); }

@@ -1,22 +1,17 @@
 import React from "react";
 import { Draggable } from "@hello-pangea/dnd";
 import { TaskModel } from "@/modules/projects/domain/models/TaskModel";
-import {
-  Card,
-  CardContent,
-  Typography,
-  Chip,
-  Box,
-  Avatar,
-} from "@mui/material";
+import { Card, CardContent, Typography, Chip, Box } from "@mui/material";
 import { TagModel } from "@/modules/projects/domain/models/TagModel";
 import { RootState } from "@/main/store/store";
 import { useSelector } from "react-redux";
 import LockIcon from "@mui/icons-material/Lock";
 import { getTimeLeft } from "@/core/utils/ConvertDateTimeString";
+import ProtectedAvatar from "@/core/ui/components/ProtectedAvatar";
 
 interface CardProps {
   tags: TagModel[];
+  progressPct: number;
   index: number;
   item: TaskModel;
   now: number;
@@ -42,9 +37,26 @@ const CardComponent: React.FC<CardProps> = ({
   now,
   handleOpenModalDetailTask,
   tags,
+  progressPct,
 }) => {
   const project = useSelector((state: RootState) => state.project);
   const user = useSelector((state: RootState) => state.auth.user);
+  const creator = item.in_charge;
+  const creatorPhoto = [
+    creator?.photo,
+    creator?.picture,
+    creator?.avatar,
+    creator?.avatar_url,
+    creator?.image,
+  ].find(
+    (value): value is string =>
+      typeof value === "string" &&
+      !!value.trim() &&
+      !["null", "undefined"].includes(value.trim().toLowerCase()),
+  );
+  const creatorInitials =
+    `${creator?.first_name?.[0] ?? ""}${creator?.last_name?.[0] ?? ""}`.toUpperCase() ||
+    "?";
 
   const myTags = tags.filter((u) => item.tags?.includes(u.id!));
   const timeLeft = item.end_date ? getTimeLeft(item.end_date) : null;
@@ -53,12 +65,11 @@ const CardComponent: React.FC<CardProps> = ({
   const isAssigned = item.assign?.includes(user!.id) && item.active === true;
   const canView =
     isAssigned ||
-    project.in_charge?.id === user?.id && item.active === true ||
-    (item.active === false && item.assign?.includes(user!.id))
+    (project.in_charge?.id === user?.id && item.active === true) ||
+    (item.active === false && item.assign?.includes(user!.id));
 
   const handleClickTask = (task: TaskModel) => {
     if (canView) {
-
       handleOpenModalDetailTask(task);
     }
   };
@@ -77,14 +88,14 @@ const CardComponent: React.FC<CardProps> = ({
           {...provided.dragHandleProps}
           sx={{
             width: "100%",
-            minHeight: 110,               // ← o 120–140px según prefieras
-            marginBottom: "8px",          // ya lo tienes, está bien
+            minHeight: 110, // ← o 120–140px según prefieras
+            marginBottom: "8px", // ya lo tienes, está bien
             boxShadow: 3,
             borderRadius: 2,
             position: "relative",
             cursor: canView ? "pointer" : "not-allowed",
             opacity: canView ? 1 : 0.6,
-            flexShrink: 0,                // ← evita que se encojan en flex
+            flexShrink: 0, // ← evita que se encojan en flex
             "&:hover": {
               boxShadow: canView ? 6 : 3,
             },
@@ -112,15 +123,18 @@ const CardComponent: React.FC<CardProps> = ({
                     }}
                   />
                 )}
-                <Avatar
-                  src={`http://127.0.0.1:8000${item.in_charge?.photo}`}
+                <ProtectedAvatar
+                  source={creatorPhoto}
+                  alt={creator?.first_name}
                   sx={{
                     width: 30,
                     height: 30,
                     fontSize: 14,
                     fontWeight: "bold",
                   }}
-                ></Avatar>
+                >
+                  {creatorInitials}
+                </ProtectedAvatar>
                 <Box
                   sx={{
                     width: 10,
@@ -139,6 +153,47 @@ const CardComponent: React.FC<CardProps> = ({
               {item.description}
             </Typography>
 
+            <Box sx={{ mt: 1.5 }}>
+              <Box
+                sx={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  mb: 0.5,
+                }}
+              >
+                <Typography variant="caption" color="text.secondary">
+                  Avance del flujo
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {progressPct === 100 ? "Etapa final" : "En curso"}
+                </Typography>
+              </Box>
+              <Box
+                role="progressbar"
+                aria-valuenow={progressPct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label={`Avance de ${item.name || "la tarea"}`}
+                sx={{
+                  height: 5,
+                  borderRadius: 99,
+                  bgcolor: "action.hover",
+                  overflow: "hidden",
+                }}
+              >
+                <Box
+                  sx={{
+                    width: `${progressPct}%`,
+                    height: "100%",
+                    borderRadius: 99,
+                    bgcolor:
+                      progressPct === 100 ? "success.main" : "primary.main",
+                    transition: "width .35s ease",
+                  }}
+                />
+              </Box>
+            </Box>
+
             {timeLeft && (
               <Typography
                 key={Math.floor(now / 60000)}
@@ -156,8 +211,8 @@ const CardComponent: React.FC<CardProps> = ({
                   <Typography variant="caption" sx={{ color: "text.disabled" }}>
                     Asignada para mí
                   </Typography>
-                  <Avatar
-                    src={user?.photo}
+                  <ProtectedAvatar
+                    source={user?.photo}
                     alt={user?.first_name}
                     sx={{ width: 24, height: 24 }}
                   />
@@ -173,8 +228,8 @@ const CardComponent: React.FC<CardProps> = ({
                       >
                         Creada por mí
                       </Typography>
-                      <Avatar
-                        src={`http://127.0.0.1:8000${user?.photo}`}
+                      <ProtectedAvatar
+                        source={user?.photo}
                         alt={user?.first_name}
                         sx={{ width: 24, height: 24 }}
                       />
@@ -189,11 +244,13 @@ const CardComponent: React.FC<CardProps> = ({
                           Creada por {item.in_charge.first_name}{" "}
                           {item.in_charge.last_name}
                         </Typography>
-                        <Avatar
-                          src={`http://127.0.0.1:8000${item.in_charge.photo}`}
+                        <ProtectedAvatar
+                          source={creatorPhoto}
                           alt={item.in_charge.first_name}
                           sx={{ width: 24, height: 24 }}
-                        />
+                        >
+                          {creatorInitials}
+                        </ProtectedAvatar>
                       </Box>
                     )
                   )}

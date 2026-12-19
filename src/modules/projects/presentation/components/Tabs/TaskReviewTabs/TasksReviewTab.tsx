@@ -1,36 +1,43 @@
 import { useState, useEffect, useCallback } from "react";
 import { ProjectModel } from "@/modules/projects/domain/models/ProjectModel";
 import { notify } from "@/core/ui/components/NotifyToast";
-import reviewTaskService from "@/modules/projects/application/services/ReviewTaskService";
+import reviewTaskService from "@/modules/projects/composition/reviewTaskService";
 import {
   ReviewHistoryModel,
+  SavedReviewHistory,
   ReviewTaskSendModel,
   ReviewTasksModel,
+  TaskReviewSummary,
 } from "@/modules/projects/domain/models/ReviewTasksModel";
 import React from "react";
-import TaskListPanel from "../../Panels/TaskListPanel";
-import HistoryPanel from "../../Panels/HistoryPanel";
+import TaskListPanel from "../../panels/TaskListPanel";
+import HistoryPanel from "../../panels/HistoryPanel";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
+import Dialog from "@mui/material/Dialog";
+import DialogTitle from "@mui/material/DialogTitle";
+import DialogContent from "@mui/material/DialogContent";
+import DialogActions from "@mui/material/DialogActions";
+import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutline";
 import RestoreIcon from "@mui/icons-material/Restore";
-import { FilesModel } from "@/modules/projects/domain/models/FIlesModel";
+import { FilesModel } from "@/modules/projects/domain/models/FilesModel";
 
 const getErrorDetail = (error: unknown, fallback: string) => {
   if (
     error &&
     typeof error === "object" &&
     "response" in error &&
-    typeof (error as { response?: { data?: { detail?: unknown } } }).response?.data
-      ?.detail === "string"
+    typeof (error as { response?: { data?: { detail?: unknown } } }).response
+      ?.data?.detail === "string"
   ) {
     return (
-      (error as { response?: { data?: { detail?: string } } }).response?.data?.detail ||
-      fallback
+      (error as { response?: { data?: { detail?: string } } }).response?.data
+        ?.detail || fallback
     );
   }
   return fallback;
@@ -41,6 +48,7 @@ interface Props {
   handleOpenFilesTask: (files: FilesModel[]) => void;
   handleCompleteTaks: (active: boolean) => void;
   reviewActions?: React.ReactNode;
+  onSummaryChange?: (summary: TaskReviewSummary) => void;
 }
 
 const TasksReviewTab = ({
@@ -48,14 +56,19 @@ const TasksReviewTab = ({
   handleOpenFilesTask,
   handleCompleteTaks,
   reviewActions,
+  onSummaryChange,
 }: Props) => {
   const [pending, setPending] = useState<ReviewTasksModel[]>([]);
   const [good, setGood] = useState<ReviewTasksModel[]>([]);
   const [bad, setBad] = useState<ReviewTasksModel[]>([]);
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const [reviewName, setReviewName] = useState("");
-  const [history, setHistory] = useState<ReviewHistoryModel[]>([]);
+  const [history, setHistory] = useState<SavedReviewHistory[]>([]);
   const [isHistoryReadonly, setIsHistoryReadonly] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [taskNeedingReason, setTaskNeedingReason] =
+    useState<ReviewTasksModel | null>(null);
+  const [reason, setReason] = useState("");
 
   const handleOpenPopover = (event: React.MouseEvent<HTMLElement>) => {
     setAnchorEl(event.currentTarget);
@@ -92,10 +105,16 @@ const TasksReviewTab = ({
   const getReviewTasks = useCallback(async () => {
     try {
       const response = await reviewTaskService.getReviewTasks(project.id!);
-      const { tasks, good_task_ids, bad_task_ids } = response;
+      const { good_task_ids, bad_task_ids } = response;
+      const tasks = response.tasks.map((task) => ({
+        ...task,
+        review: response.decisions?.[task.id],
+      }));
 
       const completedTasks = tasks.filter((t) => t.status === "Completed");
-      const goodList = completedTasks.filter((t) => good_task_ids.includes(t.id));
+      const goodList = completedTasks.filter((t) =>
+        good_task_ids.includes(t.id),
+      );
       const badList = completedTasks.filter((t) => bad_task_ids.includes(t.id));
 
       const newGoodIds = goodList.map((t) => t.id);
@@ -127,7 +146,9 @@ const TasksReviewTab = ({
 
   const getHistory = useCallback(async () => {
     try {
-      const historyData = await reviewTaskService.getReviewHistoryTasks(project.id!);
+      const historyData = await reviewTaskService.getReviewHistoryTasks(
+        project.id!,
+      );
       setHistory(historyData.results);
     } catch (error) {
       console.error("Error cargando historial", error);
@@ -139,14 +160,16 @@ const TasksReviewTab = ({
     try {
       const historyData = await reviewTaskService.getReviewHistoryTask(
         project.id!,
-        historyId
+        historyId,
       );
 
       const { good_tasks, bad_tasks } = historyData;
       setGood(good_tasks!);
       setBad(bad_tasks);
 
-      const allTaskIds = new Set([...good_tasks!, ...bad_tasks!].map((t) => t.id));
+      const allTaskIds = new Set(
+        [...good_tasks!, ...bad_tasks!].map((t) => t.id),
+      );
       const remaining = await reviewTaskService.getReviewTasks(project.id!);
       const pendingTasks = remaining.tasks.filter((t) => !allTaskIds.has(t.id));
       setPending(pendingTasks);
@@ -161,26 +184,33 @@ const TasksReviewTab = ({
 
   const autoSaveReview = async (
     nextGood: ReviewTasksModel[],
-    nextBad: ReviewTasksModel[]
+    nextBad: ReviewTasksModel[],
+    reasonForTask?: { id: number; text: string },
   ) => {
     try {
       const payload: ReviewTaskSendModel = {
         project_id: project.id,
         good_task_ids: nextGood.map((t) => t.id),
         bad_task_ids: nextBad.map((t) => t.id),
+        reasons: reasonForTask
+          ? { [reasonForTask.id]: reasonForTask.text }
+          : undefined,
       };
       await reviewTaskService.postReviewTask(payload);
       notify.success("Guardado automático");
     } catch (error) {
       console.error("Error al guardar evaluación", error);
       notify.error(getErrorDetail(error, "No se pudo guardar el cambio"));
+      throw error;
     }
   };
 
-  const moveTask = (
+  const moveTask = async (
     task: ReviewTasksModel,
-    to: "good" | "bad" | "pending"
+    to: "good" | "bad" | "pending",
+    reasonText?: string,
   ) => {
+    if (isSaving || isHistoryReadonly) return;
     const newGood = good.filter((t) => t.id !== task.id);
     const newBad = bad.filter((t) => t.id !== task.id);
     const newPending = pending.filter((t) => t.id !== task.id);
@@ -197,7 +227,21 @@ const TasksReviewTab = ({
     setBad(newBad);
     setPending(newPending);
 
-    autoSaveReview(newGood, newBad);
+    setIsSaving(true);
+    try {
+      await autoSaveReview(
+        newGood,
+        newBad,
+        to === "bad" ? { id: task.id, text: reasonText ?? "" } : undefined,
+      );
+      await getReviewTasks();
+    } catch {
+      setGood(good);
+      setBad(bad);
+      setPending(pending);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   useEffect(() => {
@@ -207,9 +251,17 @@ const TasksReviewTab = ({
 
   useEffect(() => {
     const allTasksReviewedAsGood =
-      pending.length === 0 && bad.length === 0 && good.length > 0;
+      !isSaving &&
+      !isHistoryReadonly &&
+      pending.length === 0 &&
+      bad.length === 0 &&
+      good.length > 0;
     handleCompleteTaks(allTasksReviewedAsGood);
-  }, [pending, bad, good, handleCompleteTaks]);
+  }, [pending, bad, good, handleCompleteTaks, isSaving, isHistoryReadonly]);
+
+  useEffect(() => {
+    onSummaryChange?.({ approved: good, rejected: bad, pending });
+  }, [good, bad, pending, onSummaryChange]);
 
   return (
     <Box
@@ -235,7 +287,10 @@ const TasksReviewTab = ({
         <Box
           sx={{
             display: "grid",
-            gridTemplateColumns: { xs: "1fr", md: "minmax(220px,1fr) auto auto" },
+            gridTemplateColumns: {
+              xs: "1fr",
+              md: "minmax(220px,1fr) auto auto",
+            },
             alignItems: { xs: "stretch", md: "center" },
             gap: 1,
           }}
@@ -354,13 +409,54 @@ const TasksReviewTab = ({
           pending={pending}
           good={good}
           bad={bad}
-          isHistoryReadonly={isHistoryReadonly}
+          isHistoryReadonly={isHistoryReadonly || isSaving}
           onGood={(t) => moveTask(t, "good")}
-          onBad={(t) => moveTask(t, "bad")}
+          onBad={(t) => {
+            setTaskNeedingReason(t);
+            setReason(t.review?.reason ?? "");
+          }}
           onUndo={(t) => moveTask(t, "pending")}
           onOpenFiles={handleOpenFilesTask}
         />
       </Box>
+      <Dialog
+        open={taskNeedingReason !== null}
+        onClose={() => setTaskNeedingReason(null)}
+        fullWidth
+        maxWidth="sm"
+      >
+        <DialogTitle>Solicitar cambios</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" sx={{ mb: 2 }}>
+            Explica qué debe corregirse en “{taskNeedingReason?.name}”. La
+            persona asignada verá este motivo.
+          </Typography>
+          <TextField
+            autoFocus
+            multiline
+            minRows={3}
+            fullWidth
+            label="Motivo de la revisión"
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            inputProps={{ maxLength: 2000 }}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setTaskNeedingReason(null)}>Cancelar</Button>
+          <Button
+            variant="contained"
+            disabled={!reason.trim() || isSaving}
+            onClick={() => {
+              if (!taskNeedingReason) return;
+              void moveTask(taskNeedingReason, "bad", reason.trim());
+              setTaskNeedingReason(null);
+            }}
+          >
+            Solicitar cambios
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 };

@@ -3,11 +3,11 @@ import { foundations } from "./foundations";
 import { createTheme, ThemeOptions } from "@mui/material";
 
 const themeOptions: ThemeOptions = {
-	...foundations,
+  ...foundations,
 };
 export const lightTheme = createTheme({
-	...themeOptions,
-	components: {
-		...components,
-	},
+  ...themeOptions,
+  components: {
+    ...components,
+  },
 });

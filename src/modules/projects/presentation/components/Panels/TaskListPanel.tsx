@@ -1,7 +1,7 @@
 import { Box } from "@mui/material";
-import TaskList from "../Lists/TaskList";
+import TaskList from "../lists/TaskList";
 import { ReviewTasksModel } from "@/modules/projects/domain/models/ReviewTasksModel";
-import { FilesModel } from "@/modules/projects/domain/models/FIlesModel";
+import { FilesModel } from "@/modules/projects/domain/models/FilesModel";
 
 interface Props {
   pending: ReviewTasksModel[];

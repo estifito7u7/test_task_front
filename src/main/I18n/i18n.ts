@@ -20,7 +20,6 @@
 //   });
 // export default i18n;
 
-
 // src/main/I18n/i18n.ts
 // src/main/I18n/i18n.ts
 import i18n from "i18next";

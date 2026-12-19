@@ -8,6 +8,7 @@ import { TaskModel } from "@/modules/projects/domain/models/TaskModel";
 
 interface BoardProps {
   columns: ColumnModel[];
+  visibleTasks?: Record<string, TaskModel[]>;
   tags: TagModel[];
   handleDeleteColumn: (col: ColumnModel) => void;
   handleOpenModalDetailTask: (task: TaskModel) => void;
@@ -16,16 +17,17 @@ interface BoardProps {
 
 const Board: React.FC<BoardProps> = ({
   columns,
+  visibleTasks,
   tags,
   handleDeleteColumn,
   handleOpenModalDetailTask,
   handleDragEnd,
 }) => {
-  const [draggingFromColumnId, setDraggingFromColumnId] = useState<string | null>(null);
+  const [draggingFromColumnId, setDraggingFromColumnId] = useState<
+    string | null
+  >(null);
   const [now, setNow] = useState(() => Date.now());
   const boardRef = useRef<HTMLDivElement>(null);
-
-
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (e.deltaY === 0) return;
@@ -33,12 +35,9 @@ const Board: React.FC<BoardProps> = ({
     const board = boardRef.current;
     if (!board) return;
 
-
     e.preventDefault();
 
-   
-    board.scrollLeft += e.deltaY * 1.5; 
-  
+    board.scrollLeft += e.deltaY * 1.5;
   };
 
   useEffect(() => {
@@ -52,15 +51,15 @@ const Board: React.FC<BoardProps> = ({
   return (
     <Box
       ref={boardRef}
-      onWheel={handleWheel}              
+      onWheel={handleWheel}
       sx={{
         display: "flex",
         alignItems: "stretch",
         width: "100%",
         height: "100%",
         minHeight: 0,
-        gap: 2,
-        zIndex:50,
+        gap: { xs: 1, sm: 2 },
+        zIndex: 50,
         overflowX: "auto",
         overflowY: "hidden",
         scrollBehavior: "smooth",
@@ -98,7 +97,7 @@ const Board: React.FC<BoardProps> = ({
       >
         {columns.map((col, i) => {
           const fromIdx = columns.findIndex(
-            (c) => c.id!.toString() === draggingFromColumnId
+            (c) => c.id!.toString() === draggingFromColumnId,
           );
           const isDropDisabled =
             draggingFromColumnId !== null &&
@@ -115,14 +114,18 @@ const Board: React.FC<BoardProps> = ({
                 display: "flex",
                 height: "100%",
                 minHeight: 0,
-                flex: columns.length <= 3 ? 1 : "0 0 30.33%",
-                minWidth: columns.length <= 3 ? 0 : "30.33%",
+                flex: {
+                  xs: "0 0 85%",
+                  sm: columns.length <= 3 ? 1 : "0 0 30.33%",
+                },
+                minWidth: { xs: 240, sm: 220 },
                 maxWidth: "100%",
               }}
             >
               <Column
                 columns={columns}
                 column={col}
+                visibleTasks={visibleTasks?.[String(col.id)]}
                 index={i}
                 now={now}
                 tags={tags}

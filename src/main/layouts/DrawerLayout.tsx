@@ -1,6 +1,18 @@
+import { typography } from "@/core/theme/foundations/typography";
+import {
+  palette as lightPalette,
+  darkPalette,
+} from "@/core/theme/foundations/palette";
+import { components as sharedComponents } from "@/core/theme/components";
 import * as React from "react";
-import { alpha, extendTheme } from "@mui/material/styles";
+import {
+  alpha,
+  createTheme,
+  extendTheme,
+  useColorScheme,
+} from "@mui/material/styles";
 import DashboardIcon from "@mui/icons-material/Dashboard";
+import TaskAltIcon from "@mui/icons-material/TaskAlt";
 import WorkspacesOutlinedIcon from "@mui/icons-material/WorkspacesOutlined";
 import FolderIcon from "@mui/icons-material/Folder";
 import CreateNewFolderIcon from "@mui/icons-material/CreateNewFolder";
@@ -9,13 +21,16 @@ import ArchiveOutlinedIcon from "@mui/icons-material/ArchiveOutlined";
 import LibraryBooksOutlinedIcon from "@mui/icons-material/LibraryBooksOutlined";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
 import LogoutIcon from "@mui/icons-material/Logout";
+import { NotificationsBell } from "../../core/notifications/NotificationsBell";
+import { ConnectionStatus } from "../../core/websocket/ConnectionStatus";
+import { toast } from "react-toastify";
 import {
   AppProvider,
   Navigation,
   Router,
   Session,
 } from "@toolpad/core/AppProvider";
-import { DashboardLayout } from "@toolpad/core/DashboardLayout";
+import { DashboardLayout, ToolbarActions } from "@toolpad/core/DashboardLayout";
 import {
   AccountPopoverHeader,
   AccountPopoverFooter,
@@ -23,15 +38,43 @@ import {
 } from "@toolpad/core/Account";
 
 import { PageContainer } from "@toolpad/core/PageContainer";
-import { ReactNode,  useState } from "react";
+import { ReactNode, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { Box, Button, Divider, Stack, Typography } from "@mui/material";
 import { RootState } from "../store/store";
-import authentificationService from "@/modules/authentification/application/services/AuthentificationService";
+import authentificationService from "@/modules/authentification/composition/authentificationService";
 import { logOut } from "@/modules/authentification/presentation/slices/authSlice";
 import { routes } from "../router/constants/routes";
+import { useProtectedImage } from "@/core/ui/hooks/useProtectedImage";
 
+function CollectionPageHeader() {
+  return null;
+}
+
+function AppBrandLogo() {
+  const { mode, systemMode } = useColorScheme();
+  const isDark =
+    mode === "dark" || (mode === "system" && systemMode === "dark");
+
+  return (
+    <Box
+      component="img"
+      src={isDark ? "/imges/logo-dark.png" : "/imges/logo-light.png"}
+      alt="Test Task logo"
+      sx={{ width: 32, height: 32, objectFit: "contain" }}
+    />
+  );
+}
+
+function DashboardToolbarActions() {
+  return (
+    <Stack direction="row" spacing={1} alignItems="center">
+      <NotificationsBell />
+      <ToolbarActions />
+    </Stack>
+  );
+}
 
 const NAVIGATION: Navigation = [
   {
@@ -42,6 +85,20 @@ const NAVIGATION: Navigation = [
     segment: "dashboard",
     title: "Home",
     icon: <DashboardIcon />,
+  },
+  {
+    segment: "workspace",
+    title: "Espacio de trabajo",
+    icon: <WorkspacesOutlinedIcon />,
+    pattern: "workspace{/:workspaceSection}*",
+    children: [
+      { segment: "tasks", title: "Mis tareas", icon: <TaskAltIcon /> },
+      {
+        segment: "projects",
+        title: "Proyectos a mi cargo",
+        icon: <ViewKanbanOutlinedIcon />,
+      },
+    ],
   },
   {
     segment: "templates",
@@ -81,58 +138,22 @@ const NAVIGATION: Navigation = [
   },
 ];
 
-const lightPalette = {
-  mode: "light",
-  primary: { main: "#0B5FFF", contrastText: "#FFFFFF" },
-  secondary: { main: "#1F2A44", contrastText: "#FFFFFF" },
-  background: { default: "#F6F7FB", paper: "#FFFFFF" },
-  text: { primary: "#0B1220", secondary: "#475569" },
-  error: { main: "#E11D48" },
-  warning: { main: "#F59E0B" },
-  info: { main: "#2563EB" },
-  success: { main: "#15803D" },
-};
-
-const darkPalette = {
-  mode: "dark",
-  primary: { main: "#4C8DFF", contrastText: "#0B1220" },
-  secondary: { main: "#94A3B8", contrastText: "#0B1220" },
-  background: { default: "#0A0F1E", paper: "#121A2B" },
-  text: { primary: "#F8FAFC", secondary: "#CBD5E1" },
-  error: { main: "#FB7185" },
-  warning: { main: "#FBBF24" },
-  info: { main: "#60A5FA" },
-  success: { main: "#22C55E" },
-};
-
 export const getTheme = (mode: "light" | "dark") =>
   createTheme({
     palette: mode === "light" ? lightPalette : darkPalette,
-    typography: {
-      fontFamily: "'IBM Plex Sans', 'Source Sans 3', 'Segoe UI', sans-serif",
-      fontSize: 15,
-      h1: { fontSize: "2.35rem", fontWeight: 700, letterSpacing: "-0.015em" },
-      h2: { fontSize: "1.85rem", fontWeight: 650, letterSpacing: "-0.01em" },
-      h3: { fontSize: "1.5rem", fontWeight: 600 },
-      h4: { fontSize: "1.22rem", fontWeight: 600 },
-      h5: { fontSize: "1.05rem", fontWeight: 600 },
-      body1: { fontSize: "1rem", lineHeight: 1.65 },
-      body2: { fontSize: "0.95rem", lineHeight: 1.6 },
-      button: { textTransform: "none", fontWeight: 600, letterSpacing: "0.02em" },
-    },
+    typography,
     components: {
+      ...sharedComponents,
       MuiButton: {
         styleOverrides: {
+          ...sharedComponents.MuiButton?.styleOverrides,
           root: {
-            borderRadius: "14px",
+            borderRadius: "10px",
             padding: "9px 22px",
             boxShadow: "none",
             "&:hover": {
               boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
             },
-          },
-          containedPrimary: {
-            background: "linear-gradient(90deg, #0B5FFF, #2D7DFF)",
           },
         },
       },
@@ -149,9 +170,9 @@ export const getTheme = (mode: "light" | "dark") =>
           root: {
             "& .MuiOutlinedInput-root": {
               borderRadius: 12,
-              "& fieldset": { borderColor: "#E2E8F0" },
-              "&:hover fieldset": { borderColor: "#94A3B8" },
-              "&.Mui-focused fieldset": { borderColor: "#0B5FFF" },
+              "& fieldset": { borderColor: "divider" },
+              "&:hover fieldset": { borderColor: "primary.main" },
+              "&.Mui-focused fieldset": { borderColor: "primary.main" },
               "& input": {
                 background: "transparent",
               },
@@ -182,16 +203,9 @@ export const demoTheme = extendTheme({
     dark: { palette: darkPalette },
   },
   colorSchemeSelector: "class",
-  typography: {
-    fontFamily: "'IBM Plex Sans', 'Source Sans 3', 'Segoe UI', sans-serif",
-    h1: { fontWeight: 700, letterSpacing: "-0.015em" },
-    h2: { fontWeight: 650, letterSpacing: "-0.01em" },
-    h3: { fontWeight: 600 },
-    h4: { fontWeight: 600 },
-    body1: { fontWeight: 450, lineHeight: 1.65 },
-    body2: { fontWeight: 450, lineHeight: 1.6 },
-  },
+  typography,
   components: {
+    ...sharedComponents,
     MuiCard: {
       styleOverrides: {
         root: {
@@ -199,7 +213,7 @@ export const demoTheme = extendTheme({
           boxShadow: "0 6px 20px rgba(0,0,0,0.1)",
           transition: "transform 0.2s ease, box-shadow 0.2s ease",
           "&:hover": {
-            transform: "translateY(-6px)",
+            transform: "translateY(-2px)",
             boxShadow: "0 10px 30px rgba(0,0,0,0.15)",
           },
         },
@@ -207,13 +221,14 @@ export const demoTheme = extendTheme({
     },
     MuiButton: {
       styleOverrides: {
+        ...sharedComponents.MuiButton?.styleOverrides,
         root: {
           borderRadius: 12,
           textTransform: "none",
           fontWeight: 600,
           transition: "all 0.2s ease",
           "&:hover": {
-            boxShadow: "0 5px 15px rgba(0,0,0,0.2)",
+            boxShadow: "0 3px 10px rgba(0,0,0,0.08)",
           },
         },
       },
@@ -244,18 +259,14 @@ type LayoutProps = {
   children: ReactNode;
 };
 
-const buildUserImage = (photo?: string | null) => {
-  if (!photo) return undefined;
-  if (/^https?:\/\//i.test(photo)) return photo;
-  return `http://127.0.0.1:8000${photo.startsWith("/") ? photo : `/${photo}`}`;
-};
-
 export default function DrawerLayout({ children }: LayoutProps) {
   const { user } = useSelector((state: RootState) => state.auth);
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
   const [session, setSession] = useState<Session | null>(null);
+  // La foto vive en /media/ y exige Authorization: se descarga de forma autenticada.
+  const userImage = useProtectedImage(user?.photo);
 
   React.useEffect(() => {
     if (!user) {
@@ -267,20 +278,19 @@ export default function DrawerLayout({ children }: LayoutProps) {
       user: {
         name: user.get_full_name || user.first_name,
         email: user.email,
-        image: buildUserImage(user.photo),
+        image: userImage || undefined,
       },
     });
-  }, [user]);
-
-
-
-
+  }, [user, userImage]);
 
   const handleClickLogout = React.useCallback(async () => {
     try {
       await authentificationService.postLogout();
     } catch (error) {
       console.error("Error al hacer logout:", error);
+      toast.error(
+        "La sesión local se cerró, pero no se pudo cerrar en el servidor. Reconecta y vuelve a cerrar sesión.",
+      );
     } finally {
       localStorage.removeItem("rememberedEmail");
       dispatch(logOut());
@@ -297,7 +307,7 @@ export default function DrawerLayout({ children }: LayoutProps) {
           user: {
             name: user.get_full_name || user.first_name,
             email: user.email,
-            image: buildUserImage(user.photo),
+            image: userImage || undefined,
           },
         });
       },
@@ -305,7 +315,7 @@ export default function DrawerLayout({ children }: LayoutProps) {
         handleClickLogout();
       },
     };
-  }, [user, handleClickLogout]);
+  }, [user, userImage, handleClickLogout]);
 
   const router = useDemoRouter();
 
@@ -320,12 +330,18 @@ export default function DrawerLayout({ children }: LayoutProps) {
               `linear-gradient(180deg, ${alpha(theme.palette.primary.main, 0.12)} 0%, transparent 100%)`,
           }}
         >
-          <Typography variant="overline" sx={{ color: "text.secondary", letterSpacing: 1 }}>
+          <Typography
+            variant="overline"
+            sx={{ color: "text.secondary", letterSpacing: 1 }}
+          >
             Cuenta
           </Typography>
           <AccountPopoverHeader sx={{ p: 0, mt: 0.5 }}>
             <AccountPreview variant="expanded" />
           </AccountPopoverHeader>
+          <Box sx={{ mt: 1 }}>
+            <ConnectionStatus />
+          </Box>
         </Box>
         <Divider />
         <Button
@@ -339,13 +355,17 @@ export default function DrawerLayout({ children }: LayoutProps) {
             my: 1.25,
             borderColor: (theme) => alpha(theme.palette.primary.main, 0.3),
             bgcolor: (theme) => alpha(theme.palette.primary.main, 0.04),
-            "&:hover": { bgcolor: (theme) => alpha(theme.palette.primary.main, 0.1) },
+            "&:hover": {
+              bgcolor: (theme) => alpha(theme.palette.primary.main, 0.1),
+            },
           }}
         >
           Modificar información
         </Button>
         <Divider />
-        <AccountPopoverFooter sx={{ justifyContent: "flex-start", px: 1.5, py: 1 }}>
+        <AccountPopoverFooter
+          sx={{ justifyContent: "flex-start", px: 1.5, py: 1 }}
+        >
           <Button
             variant="text"
             color="inherit"
@@ -370,10 +390,24 @@ export default function DrawerLayout({ children }: LayoutProps) {
       session={session}
       authentication={authentication}
       navigation={NAVIGATION}
+      branding={{
+        logo: <AppBrandLogo />,
+        title: "Test Task",
+      }}
       theme={demoTheme}
       router={router}
     >
       <DashboardLayout
+        slots={{ toolbarActions: DashboardToolbarActions }}
+        sx={
+          /^\/(?:projects(?:\/\d+)?|templates)\/?$/.test(router.pathname)
+            ? {
+                height: "100dvh",
+                overflow: "hidden",
+                "& main": { overflow: "hidden", minHeight: 0, minWidth: 0 },
+              }
+            : { "& main": { minWidth: 0 } }
+        }
         slotProps={{
           toolbarAccount: {
             slots: { popoverContent: AccountPopoverContent },
@@ -383,7 +417,8 @@ export default function DrawerLayout({ children }: LayoutProps) {
                   paper: {
                     sx: {
                       borderRadius: 2,
-                      border: (theme) => `1px solid ${alpha(theme.palette.primary.main, 0.16)}`,
+                      border: (theme) =>
+                        `1px solid ${alpha(theme.palette.primary.main, 0.16)}`,
                     },
                   },
                 },
@@ -393,9 +428,17 @@ export default function DrawerLayout({ children }: LayoutProps) {
         }}
       >
         <PageContainer
+          slots={
+            /^\/(dashboard|profile|projects|templates|workspace)(\/|$)/.test(
+              router.pathname,
+            )
+              ? { header: CollectionPageHeader }
+              : undefined
+          }
           key={router.pathname}
           sx={{
             width: "100%",
+            minWidth: 0,
             maxWidth: {
               xs: "100%",
               sm: "90%",
@@ -405,8 +448,34 @@ export default function DrawerLayout({ children }: LayoutProps) {
             },
             marginLeft: "auto",
             marginRight: "auto",
-            padding: 2,
+            padding: { xs: 1, sm: 2 },
             boxSizing: "border-box",
+            "& > .MuiStack-root": { minHeight: 0, my: 0, gap: 0 },
+            "& > .MuiStack-root > .MuiBox-root:last-child": {
+              minHeight: 0,
+              minWidth: 0,
+              marginTop: 0,
+            },
+            ...(/^\/(projects|templates)\/?$/.test(router.pathname) && {
+              minHeight: 0,
+              overflow: "hidden",
+            }),
+            ...(/^\/projects\/\d+\/?$/.test(router.pathname) && {
+              minHeight: 0,
+              overflow: "hidden",
+              padding: { xs: 1, sm: 2 },
+              "& > .MuiStack-root": { minHeight: 0, my: 0, gap: 1 },
+              "& > .MuiStack-root > :first-child": { flexShrink: 0 },
+              "& > .MuiStack-root > .MuiBox-root:last-child": {
+                minHeight: 0,
+                minWidth: 0,
+                overflow: "hidden",
+              },
+              "@media (max-height: 600px)": {
+                "& .MuiBreadcrumbs-root": { display: "none" },
+                "& h4": { fontSize: 20, lineHeight: 1.2 },
+              },
+            }),
           }}
         >
           {children}

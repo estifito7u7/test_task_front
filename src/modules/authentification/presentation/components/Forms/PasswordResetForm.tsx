@@ -1,3 +1,5 @@
+import { appFormStyles } from "@/core/ui/components/appFormStyles";
+import AppForm from "@/core/ui/components/AppForm";
 import { useState } from "react";
 import {
   TextField,
@@ -10,7 +12,7 @@ import {
 import { Email } from "@mui/icons-material";
 import { useFormik } from "formik";
 import * as yup from "yup";
-import authentificationService from "@/modules/authentification/application/services/AuthentificationService";
+import authentificationService from "@/modules/authentification/composition/authentificationService";
 import { useLanguage } from "@/main/I18n/hooks/useLocalization";
 import { required } from "@/main/I18n/helpers/validationFormsTranslate";
 
@@ -33,14 +35,10 @@ const PasswordResetForm = () => {
       setMessage("");
 
       try {
-        const response = await authentificationService.postPasswordReset(
-          values.email
-        );
+        await authentificationService.postPasswordReset(values.email);
 
-        if (response.status === 200) {
-          setMessage(t("passwordReset.messages.success"));
-          setIsError(false);
-        }
+        setMessage(t("passwordReset.messages.success"));
+        setIsError(false);
       } catch (err: any) {
         let errorMsg = t("passwordReset.messages.errorNotFound");
         if (err.response && err.response.data) {
@@ -57,24 +55,18 @@ const PasswordResetForm = () => {
 
   return (
     <Box
-      sx={{
-        position: "absolute",
-        top: "50%",
-        left: "50%",
-        transform: "translate(-50%, -50%)",
-        bgcolor: "white",
-        p: { xs: 4, sm: 5 },
-        borderRadius: 5,
-        width: { xs: "90%", sm: 400 },
-        boxShadow: { xs: "none", sm: "0 20px 60px rgba(0,0,0,0.15)" },
-        transition: "all 0.3s ease",
-      }}
+      sx={(theme) => ({
+        ...appFormStyles(theme),
+        bgcolor: "transparent",
+        width: "100%",
+        boxShadow: "none",
+      })}
     >
-      <Typography variant="h6" mb={3} textAlign="center" fontWeight={600}>
+      <Typography variant="h5" mb={3} fontWeight={700}>
         {t("passwordReset.title")}
       </Typography>
 
-      <form onSubmit={formik.handleSubmit} noValidate>
+      <AppForm onSubmit={formik.handleSubmit} noValidate>
         <TextField
           fullWidth
           label={t("passwordReset.fields.email")}
@@ -102,14 +94,14 @@ const PasswordResetForm = () => {
             borderRadius: 3,
             fontWeight: 600,
             fontSize: "16px",
-            background: "linear-gradient(90deg, #4E83E3 0%, #74A6F8 100%)",
-            color: "white",
+            bgcolor: "button.main",
+            color: "primary.contrastText",
             boxShadow: { xs: "none", sm: "0px 4px 12px rgba(0,0,0,0.15)" },
             transition: "all 0.3s ease",
             "&:hover": {
               transform: { xs: "none", sm: "scale(1.02)" },
               boxShadow: { xs: "none", sm: "0 6px 16px rgba(0,0,0,0.2)" },
-              background: "linear-gradient(90deg, #3A6CD6 0%, #5C8DEB 100%)",
+              bgcolor: "button.dark",
             },
           }}
         >
@@ -129,7 +121,7 @@ const PasswordResetForm = () => {
             {message}
           </Typography>
         )}
-      </form>
+      </AppForm>
     </Box>
   );
 };

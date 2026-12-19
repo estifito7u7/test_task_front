@@ -1,0 +1,110 @@
+.task-detail {
+  padding: 12px 8px 20px;
+  max-width: 1040px;
+  margin: 0 auto;
+}
+.task-detail > .MuiTypography-overline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--task-accent) 10%, transparent);
+}
+.task-detail > .MuiTypography-overline::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--task-accent);
+}
+.task-detail > .MuiTypography-h4 {
+  max-width: 850px;
+}
+.task-detail .MuiGrid-container {
+  min-width: 0;
+}
+.task-detail .MuiChip-root {
+  max-width: 100%;
+}
+.task-detail .MuiChip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.task-detail .MuiIconButton-root {
+  border-radius: 8px;
+}
+.task-detail .MuiCard-root {
+  border: 1px solid;
+  border-color: var(--mui-palette-divider, rgba(148, 163, 184, 0.2));
+  border-radius: 12px;
+  box-shadow: none;
+  margin: 0;
+}
+.task-detail .MuiCard-root:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: color-mix(in srgb, var(--task-accent) 35%, transparent);
+}
+.task-detail .MuiCardHeader-root {
+  padding: 12px 16px 4px;
+}
+.task-detail .MuiCardContent-root {
+  padding: 8px 16px 16px;
+}
+.task-detail .MuiCardContent-root > .MuiTypography-root {
+  font-size: 13px;
+  line-height: 1.7;
+}
+.task-detail .MuiButtonGroup-root {
+  gap: 8px;
+  box-shadow: none;
+}
+.task-detail .MuiButtonGroup-root .MuiButton-root {
+  border: 1px solid !important;
+  border-color: color-mix(
+    in srgb,
+    var(--task-accent) 25%,
+    transparent
+  ) !important;
+  background: transparent;
+  color: var(--task-accent);
+  font-size: 11px;
+  border-radius: 8px !important;
+  box-shadow: none;
+  padding: 6px 12px;
+}
+.task-detail .MuiButtonGroup-root .MuiButton-root.MuiButton-colorError {
+  color: var(--mui-palette-error-main, #ef667d);
+  border-color: color-mix(
+    in srgb,
+    var(--mui-palette-error-main, #ef667d) 25%,
+    transparent
+  ) !important;
+}
+.task-detail .MuiButtonGroup-root .MuiButton-root.Mui-disabled {
+  opacity: 0.4;
+}
+.task-detail .MuiButtonGroup-root .MuiButton-root:hover {
+  background: color-mix(in srgb, var(--task-accent) 6%, transparent);
+}
+
+@media (max-width: 599.95px) {
+  .task-detail .MuiButtonGroup-root {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .task-detail .MuiButtonGroup-root .MuiButton-root {
+    flex: 1 1 110px;
+    min-height: 44px;
+  }
+  .task-detail .MuiCardHeader-root {
+    padding: 12px 12px 4px;
+  }
+  .task-detail .MuiCardContent-root {
+    padding: 8px 12px 12px;
+  }
+  .task-detail .MuiTypography-root {
+    overflow-wrap: anywhere;
+  }
+}

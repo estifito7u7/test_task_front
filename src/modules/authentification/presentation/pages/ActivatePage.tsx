@@ -1,20 +1,15 @@
-import { Box, } from "@mui/material";
-import ActivateForm from "../components/Forms/ActivateForm";
-
+import { Box } from "@mui/material";
+import ActivateForm from "../components/forms/ActivateForm";
 
 const ActivatePage = () => {
-
-
-
   return (
     <Box
       display="flex"
       height="100vh"
       width="100%"
-      sx={{ display:"flex" , justifyContent:"center" , alignItems:"center"}}
+      sx={{ display: "flex", justifyContent: "center", alignItems: "center" }}
     >
-    
-    <ActivateForm/>
+      <ActivateForm />
     </Box>
   );
 };

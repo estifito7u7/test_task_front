@@ -17,7 +17,9 @@
     },
     "errors": {
       "general": "Error al iniciar sesión",
-      "google": "Error al iniciar sesión con Google"
+      "google": "Error al iniciar sesión con Google",
+      "googleProviderConflict": "Este correo ya está registrado con contraseña. Inicia sesión con tu correo y contraseña.",
+      "passwordProviderConflict": "Este correo está registrado con Google. Inicia sesión con Google."
     }
   },
   "register": {
@@ -41,7 +43,8 @@
       "registered": "Registro exitoso"
     },
     "errors": {
-      "general": "Error al registrarse"
+      "general": "Error al registrarse",
+      "providerConflict": "Este correo ya está registrado. Inicia sesión con el método que usaste al crear la cuenta."
     }
   },
 
@@ -61,6 +64,11 @@
   },
   "resetPassword": {
     "title": "Restablecer contraseña",
+    "subtitle": "Elige una contraseña nueva para volver a tu espacio de trabajo.",
+    "eyebrow": "SEGURIDAD DE LA CUENTA",
+    "securityTitle": "Tu cuenta, protegida.",
+    "securityDescription": "Crea una contraseña segura y única para mantener tu espacio de trabajo protegido.",
+    "passwordHint": "Usa al menos 8 caracteres, una mayúscula, una minúscula y un número.",
     "messages": {
       "success": "Contraseña restablecida correctamente",
       "error": "Hubo un error al restablecer la contraseña",
@@ -69,7 +77,9 @@
     },
     "fields": {
       "password": "Nueva contraseña",
-      "confirmPassword": "Confirmar contraseña"
+      "confirmPassword": "Confirmar contraseña",
+      "showPassword": "Mostrar contraseña",
+      "hidePassword": "Ocultar contraseña"
     },
     "buttons": {
       "submit": "Restablecer contraseña"
@@ -94,15 +104,102 @@
     }
   },
 
-   "templates": {
+  "home": {
+    "eyebrow": "Espacio de trabajo / Inicio",
+    "title": "Inicio",
+    "description": "Un panorama de tus proyectos, tareas y actividad reciente.",
+    "navigation": {
+      "panel": "Panel de trabajo. Usa las flechas arriba y abajo para cambiar de sección.",
+      "welcome": "Bienvenida",
+      "activity": "Actividad",
+      "viewWelcome": "Ver bienvenida",
+      "viewActivity": "Ver actividad"
+    },
+    "welcome": {
+      "eyebrow": "TU ESPACIO DE TRABAJO",
+      "headline": {
+        "first": "Menos ruido.",
+        "second": "Más claridad.",
+        "highlight": "Mejores resultados."
+      },
+      "description": "Tus proyectos, tu equipo y el siguiente paso. Todo conectado en un solo lugar.",
+      "buttons": {
+        "projects": "Ir a mis proyectos",
+        "activity": "Ver actividad",
+        "exploreActivity": "Desliza para explorar tu actividad"
+      },
+      "note": "Organiza. Colabora. Avanza.",
+      "preview": {
+        "eyebrow": "VISTA GENERAL",
+        "title": "Cada tarea cuenta.",
+        "metrics": {
+          "activeProjects": "Proyectos activos",
+          "completedTasks": "Tareas completadas"
+        },
+        "workflow": {
+          "todo": "Por hacer",
+          "inProgress": "En curso",
+          "done": "Listo"
+        },
+        "footer": "Un flujo de trabajo con dirección."
+      },
+      "footer": {
+        "workspace": "TEST TASK / WORKSPACE"
+      }
+    },
+    "activity": {
+      "eyebrow": "PANORAMA GENERAL",
+      "title": "Tu actividad, en perspectiva.",
+      "description": "Una mirada clara al estado de tus proyectos.",
+      "progress": "Progreso {progress}",
+      "backToWelcome": "Volver a bienvenida",
+      "kpis": {
+        "activeProjects": "Proyectos activos",
+        "inProgress": "En progreso",
+        "completed": "Completadas",
+        "pending": "Pendientes"
+      },
+      "error": {
+        "title": "No pudimos cargar tu actividad",
+        "description": "Vuelve a intentarlo para consultar el resumen.",
+        "retry": "Reintentar"
+      },
+      "charts": {
+        "distribution": {
+          "title": "Distribución de tareas",
+          "description": "Estado actual del trabajo",
+          "tasks": "tareas",
+          "empty": "Aún no hay tareas"
+        },
+        "weekly": {
+          "title": "Ritmo semanal",
+          "description": "Tareas por día · últimos 7 días",
+          "series": "Tareas",
+          "empty": "Sin actividad esta semana"
+        }
+      },
+      "footer": "Todos tus datos, en una sola vista."
+    }
+  },
+
+  "templates": {
     "title": "Plantillas",
+    "eyebrow": "Tu biblioteca de flujos",
+    "description": "Un buen proceso empieza con una buena plantilla.",
     "tabs": {
-      "myTemplates": "Mis Plantillas",
-      "publicTemplates": "Plantillas Públicos"
+      "label": "Pestañas de plantillas",
+      "myTemplates": "Mis plantillas",
+      "publicTemplates": "Plantillas públicas"
     },
     "searchPlaceholder": "Buscar plantillas...",
     "noTemplates": "No tienes plantillas.",
-    "noPublicTemplates": "No hay plantillas públicos.",
+    "noPublicTemplates": "No hay plantillas públicas.",
+    "actions": {
+      "create": "Crear plantilla",
+      "createFirst": "Crear mi primera plantilla",
+      "retry": "Reintentar",
+      "editTemplate": "Editar plantilla"
+    },
     "menu": {
       "settings": "Opciones",
       "edit": "Editar",
@@ -111,14 +208,79 @@
       "unpublish": "Quitar publicación",
       "import": "Importar"
     },
-    "previewTitle": "Preview del Plantilla {{name}}",
+    "previewTitle": "Vista previa de {{name}}",
+    "card": {
+      "columns_one": "{{count}} columna",
+      "columns_other": "{{count}} columnas",
+      "public": "Pública",
+      "private": "Privada",
+      "publishedBy": "Publicada por {{name}}",
+      "unknownPublisher": "Usuario desconocido"
+    },
     "loading": "Cargando plantillas...",
-    "errorLoading": "Error cargando plantillas",
+    "errorLoading": "Error al cargar las plantillas",
+    "messages": {
+      "importSuccess": "Plantilla importada correctamente",
+      "alreadyImported": "Ya importaste esta plantilla",
+      "ratingRequiresImport": "Debes importar la plantilla antes de calificarla",
+      "unpublishSuccess": "Publicación retirada correctamente",
+      "importError": "No se pudo importar la plantilla",
+      "ratingError": "No se pudo calificar la plantilla"
+    },
+    "editor": {
+      "eyebrow": "Diseña tu flujo de trabajo",
+      "createTitle": "Crea tu próxima plantilla",
+      "editTitle": "Edita tu plantilla",
+      "description": "Define las etapas una vez. Reutiliza tu flujo en cada nuevo proyecto.",
+      "back": "Mis plantillas",
+      "importFiles": "Importar archivos",
+      "save": "Guardar plantilla",
+      "saveChanges": "Guardar cambios",
+      "boardTitle": "Estructura del tablero",
+      "boardHint": "Arrastra para ordenar · Edita para personalizar",
+      "columnCount_one": "{{count}} columna",
+      "columnCount_other": "{{count}} columnas",
+      "emptyTitle": "Tu flujo empieza aquí",
+      "emptyDescription": "Prepara una columna abajo y arrástrala al tablero.",
+      "emptyImportHint": "También puedes importar tus etapas desde un archivo.",
+      "newColumn": "NUEVA COLUMNA",
+      "prepareColumn": "Preparar columna",
+      "hoverHint": "Pasa el cursor aquí para crear una columna",
+      "defaultColumn": "Columna",
+      "numberedColumn": "Columna {{number}}",
+      "moveToStagingError": "No se puede mover una columna del tablero a la zona de preparación",
+      "import": {
+        "method": "{{imported}} de {{total}}",
+        "success": "✅ {{count}} columnas {{type}} importadas al tablero ({{method}})",
+        "emptyText": "❌ El archivo TXT está vacío",
+        "invalidText": "❌ No se encontraron columnas válidas en el TXT",
+        "invalidSpreadsheet": "❌ No se encontraron columnas válidas en Excel/ODS",
+        "processingError": "❌ Error al procesar el archivo: {{message}}",
+        "disabled": "ℹ️ La importación está deshabilitada porque ya tienes columnas en el tablero",
+        "processing": "📤 Procesando {{name}}..."
+      }
+    },
+    "column": {
+      "name": "Nombre de la columna",
+      "confirmName": "Confirmar nombre",
+      "closeEdit": "Cerrar edición",
+      "editName": "Editar nombre",
+      "editNamed": "Editar {{name}}",
+      "delete": "Eliminar columna",
+      "deleteNamed": "Eliminar {{name}}",
+      "dragHint": "Arrastra esta columna al tablero ↑",
+      "stage": "ETAPA {{number}}",
+      "tasksHint": "Las tareas se agregarán en tus proyectos."
+    },
     "form": {
       "title": {
-        "add": "Agregar Plantilla",
-        "edit": "Editar Plantilla"
+        "add": "Agregar plantilla",
+        "edit": "Editar plantilla"
       },
+      "eyebrow": "DETALLES DE LA PLANTILLA",
+      "description": "Dale una identidad a este flujo para encontrarlo y reutilizarlo fácilmente.",
+      "boardStages": "Etapas del tablero · {{count}}",
+      "noColumns": "Todavía no has añadido columnas.",
       "fields": {
         "name": "Nombre",
         "description": "Descripción",
@@ -126,6 +288,7 @@
         "preview": "Previsualización"
       },
       "buttons": {
+        "cancel": "Cancelar",
         "submitAdd": "Agregar",
         "submitUpdate": "Actualizar"
       },
@@ -140,6 +303,99 @@
         "errorUpdate": "Error al actualizar plantilla"
       }
     }
+  },
+
+  "notifications": {
+    "title": "Notificaciones",
+    "badgeLabel": "Notificaciones: {{count}} sin leer",
+    "summary": "{{unread}} sin leer · {{count}} en total",
+    "refresh": "Actualizar notificaciones",
+    "markAllRead": "Marcar todas las notificaciones como leídas",
+    "loading": "Cargando notificaciones",
+    "loadError": "No se pudieron actualizar las notificaciones.",
+    "actionError": "No se pudo completar la acción. Inténtalo de nuevo.",
+    "retry": "Reintentar",
+    "newNotification": "Nueva notificación",
+    "listLabel": "Lista de notificaciones",
+    "fallbackTitle": "Notificación",
+    "itemLabel": "{{title}}, {{status}}",
+    "markRead": "Marcar como leída: {{title}}",
+    "open": "Abrir notificación: {{title}} ({{status}})",
+    "read": "Leída",
+    "unread": "Sin leer",
+    "readSuccess": "Notificación marcada como leída",
+    "readAllSuccess": "Todas las notificaciones se marcaron como leídas",
+    "loadMore": "Ver más ({{loaded}} de {{count}})",
+    "filters": {
+      "label": "Filtrar notificaciones",
+      "all": "Todas ({{count}})",
+      "unread": "Sin leer ({{count}})"
+    },
+    "empty": {
+      "title": "Todo al día",
+      "description": "Las notificaciones nuevas aparecerán aquí.",
+      "unreadTitle": "No hay notificaciones sin leer cargadas",
+      "unreadDescription": "Puede haber notificaciones anteriores. Usa «Ver más» para cargarlas."
+    },
+    "connection": {
+      "idle": "Sin sesión",
+      "connecting": "Conectando…",
+      "reconnecting": "Reconectando…",
+      "open": "Conectado",
+      "offline": "Sin conexión",
+      "closed": "Desconectado",
+      "error": "Tiempo real no disponible",
+      "active": "Conexión en tiempo real activa"
+    }
+  },
+
+  "archived": {
+    "eyebrow": "Proyectos / Archivo",
+    "title": "Proyectos archivados",
+    "description": "Consulta los proyectos guardados y recupera los que quieras retomar.",
+    "projectCount_one": "proyecto",
+    "projectCount_other": "proyectos",
+    "summaryTitle": "Tu archivo de trabajo",
+    "summaryDescription": "Encuentra un proyecto y continúa donde lo dejaste.",
+    "searchPlaceholder": "Buscar por nombre, código o responsable",
+    "searchLabel": "Buscar proyectos archivados",
+    "priorityFilterLabel": "Filtrar por prioridad",
+    "priority": {
+      "all": "Todos",
+      "high": "Alta",
+      "medium": "Media",
+      "low": "Baja",
+      "none": "Sin prioridad"
+    },
+    "actions": {
+      "back": "Volver a proyectos",
+      "retry": "Reintentar",
+      "restore": "Restaurar",
+      "restoring": "Restaurando"
+    },
+    "messages": {
+      "restoreSuccess": "Proyecto restaurado",
+      "restoreError": "No se pudo restaurar el proyecto"
+    },
+    "errorLoading": "No se pudieron cargar los proyectos archivados.",
+    "loading": "Cargando proyectos archivados",
+    "emptyFiltered": "Prueba con otra búsqueda o prioridad.",
+    "emptyDefault": "Cuando archives un proyecto, aparecerá aquí.",
+    "emptyTitle": "No hay proyectos para mostrar",
+    "columns": {
+      "project": "PROYECTO",
+      "owner": "RESPONSABLE",
+      "archived": "ARCHIVO",
+      "action": "ACCIÓN"
+    },
+    "projectFallback": "Proyecto",
+    "unnamedProject": "Proyecto sin nombre",
+    "code": "Código {{code}}",
+    "noCode": "Sin código",
+    "noDescription": "Sin descripción",
+    "noOwner": "Sin responsable",
+    "noDate": "Sin fecha",
+    "archiveDate": "Fecha de archivo"
   },
 
   "validates": {

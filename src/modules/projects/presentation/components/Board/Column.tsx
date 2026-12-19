@@ -19,14 +19,16 @@ import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import { useSelector, useDispatch } from "react-redux";
 import { RootState } from "@/main/store/store";
-import { updateColumns } from "../../slice/projectSlice";
-import columnService from "@/modules/projects/application/services/ColumnsService";
+import { updateColumns } from "../../slices/projectSlice";
+import columnService from "@/modules/projects/composition/columnService";
 import { TaskModel } from "@/modules/projects/domain/models/TaskModel";
 import { TagModel } from "@/modules/projects/domain/models/TagModel";
+import { notify } from "@/core/ui/components/NotifyToast";
 
 interface ColumnProps {
   columns: ColumnModel[];
   column: ColumnModel;
+  visibleTasks?: TaskModel[];
   index: number;
   now: number;
   tags: TagModel[];
@@ -45,6 +47,7 @@ const getStatusColor = (columnIndex: number, totalColumns: number): string => {
 const Column: React.FC<ColumnProps> = ({
   columns,
   column,
+  visibleTasks,
   index,
   now,
   tags,
@@ -80,13 +83,34 @@ const Column: React.FC<ColumnProps> = ({
   };
 
   const confirmEdit = async () => {
-    if (!columnName!.trim()) return;
-    await columnService.putColumn({ ...column, name: columnName });
-    const updated = project.columns!.map((c) =>
-      c.id === column.id ? { ...c, name: columnName } : c
-    );
-    dispatch(updateColumns(updated));
-    setIsEditing(false);
+    const name = columnName?.trim();
+    if (!name) {
+      notify.error("Escribe un nombre para la columna.");
+      return;
+    }
+    if (
+      columns.some(
+        (item) =>
+          item.id !== column.id &&
+          item.name?.trim().toLocaleLowerCase() === name.toLocaleLowerCase(),
+      )
+    ) {
+      notify.error("Ya existe una columna con ese nombre.");
+      return;
+    }
+    try {
+      await columnService.putColumn({ ...column, name });
+      dispatch(
+        updateColumns(
+          columns.map((item) =>
+            item.id === column.id ? { ...item, name } : item,
+          ),
+        ),
+      );
+      setIsEditing(false);
+    } catch {
+      notify.error("No se pudo cambiar el nombre de la columna.");
+    }
   };
 
   const deleteThis = () => {
@@ -102,8 +126,10 @@ const Column: React.FC<ColumnProps> = ({
         flex: 1,
         minWidth: 200,
         minHeight: 0,
-        padding: 2,
-        gap: 2,
+        boxSizing: "border-box",
+        overflow: "hidden",
+        padding: { xs: 1, sm: 2 },
+        gap: 1,
         borderRadius: 3,
         display: "flex",
         flexDirection: "column",
@@ -119,7 +145,7 @@ const Column: React.FC<ColumnProps> = ({
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
-          mb: 2,
+          flexShrink: 0,
         }}
       >
         {isEditing ? (
@@ -146,104 +172,135 @@ const Column: React.FC<ColumnProps> = ({
           </Box>
         ) : (
           <>
-            <Typography variant="h6">{column.name}</Typography>
+            <Box sx={{ minWidth: 0 }}>
+              <Typography variant="h6">{column.name}</Typography>
+              {visibleTasks && (
+                <Typography variant="caption" color="text.secondary">
+                  {visibleTasks.length} de {column.tasks?.length ?? 0} tareas
+                </Typography>
+              )}
+            </Box>
             {isAssigned && (
               <Box display={"flex"} alignItems={"center"}>
-              <IconButton onClick={openMenu}>
-                <MoreVertIcon />
-              </IconButton>
-               <Box
-          sx={{
-            width: 12,
-            height: 12,
-            borderRadius: "50%",
-            backgroundColor: statusColor,
-            boxShadow: `0 0 8px ${statusColor}60`,
-            transition: "all 0.2s ease",
-          }}
-        />
+                <IconButton onClick={openMenu}>
+                  <MoreVertIcon />
+                </IconButton>
+                <Box
+                  sx={{
+                    width: 12,
+                    height: 12,
+                    borderRadius: "50%",
+                    backgroundColor: statusColor,
+                    boxShadow: `0 0 8px ${statusColor}60`,
+                    transition: "all 0.2s ease",
+                  }}
+                />
               </Box>
-              
             )}
-             
           </>
         )}
-      
       </Box>
 
       <Divider sx={{ borderBottomWidth: 2 }} />
 
       {/* Droppable */}
-<Droppable droppableId={column.id!.toString()} isDropDisabled={isDropDisabled}>
-  {(provided, snapshot) => (
-    <Box
-      ref={provided.innerRef}
-      {...provided.droppableProps}
-      className="column-droppable"  // ← CLASE OBLIGATORIA para detectar columna con scroll
-      onWheel={(e: React.WheelEvent<HTMLDivElement>) => {
-  const el = e.currentTarget;
+      <Droppable
+        droppableId={column.id!.toString()}
+        isDropDisabled={isDropDisabled}
+      >
+        {(provided, snapshot) => (
+          <Box
+            ref={provided.innerRef}
+            {...provided.droppableProps}
+            className="column-droppable" // ← CLASE OBLIGATORIA para detectar columna con scroll
+            onWheel={(e: React.WheelEvent<HTMLDivElement>) => {
+              const el = e.currentTarget;
 
-  // Solo nos interesa el scroll vertical de la rueda
-  if (Math.abs(e.deltaY) < Math.abs(e.deltaX)) return; // rueda lateral → lo dejamos pasar
+              // Solo nos interesa el scroll vertical de la rueda
+              if (Math.abs(e.deltaY) < Math.abs(e.deltaX)) return; // rueda lateral → lo dejamos pasar
 
-  // Si ya estamos en el límite → permitimos que suba al padre (board)
-  const isAtTop    = el.scrollTop <= 0;
-  const isAtBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 1;
+              // Si ya estamos en el límite → permitimos que suba al padre (board)
+              const isAtTop = el.scrollTop <= 0;
+              const isAtBottom =
+                el.scrollHeight - el.scrollTop - el.clientHeight <= 1;
 
-  if ((e.deltaY > 0 && isAtBottom) || (e.deltaY < 0 && isAtTop)) {
-    return; // ← propagar al board
-  }
+              if ((e.deltaY > 0 && isAtBottom) || (e.deltaY < 0 && isAtTop)) {
+                return; // ← propagar al board
+              }
 
-  // Consumimos el evento → solo scroll vertical en columna
-  e.stopPropagation();
-  // e.preventDefault();   ← descomenta si sigues teniendo problemas en macOS/trackpad
-}}
-      sx={{
-        flexGrow: 1,
-        minHeight: 80,
-        overflowY: "auto",
-        WebkitOverflowScrolling: "touch",
-        scrollbarWidth: "none",
-        msOverflowStyle: "none",
-        "&::-webkit-scrollbar": {
-          width: "0px",
-          background: "transparent",
-        },
-        "&:hover": {
-          "&::-webkit-scrollbar": {
-            width: "6px",
-          },
-        },
-        "&::-webkit-scrollbar-thumb": {
-          background: "rgba(100, 100, 100, 0.4)",
-          borderRadius: "4px",
-          "&:hover": {
-            background: "rgba(100, 100, 100, 0.7)",
-          },
-        },
-        "&::-webkit-scrollbar-track": {
-          background: "transparent",
-        },
-        display: "flex",
-        flexDirection: "column",
-        opacity: snapshot.isDraggingOver ? 0.7 : 1,
-        transition: "opacity 0.2s ease",
-      }}
-    >
-      {column.tasks?.map((task, idx) => (
-        <CardComponent
-          key={task.id}
-          index={idx}
-          now={now}
-          item={task}
-          handleOpenModalDetailTask={handleOpenModalDetailTask}
-          tags={tags}
-        />
-      ))}
-      {provided.placeholder}
-    </Box>
-  )}
-</Droppable>
+              // Consumimos el evento → solo scroll vertical en columna
+              e.stopPropagation();
+              // e.preventDefault();   ← descomenta si sigues teniendo problemas en macOS/trackpad
+            }}
+            sx={{
+              flexGrow: 1,
+              minHeight: 0,
+              overflowY: "auto",
+              WebkitOverflowScrolling: "touch",
+              scrollbarWidth: "none",
+              msOverflowStyle: "none",
+              "&::-webkit-scrollbar": {
+                width: "0px",
+                background: "transparent",
+              },
+              "&:hover": {
+                "&::-webkit-scrollbar": {
+                  width: "6px",
+                },
+              },
+              "&::-webkit-scrollbar-thumb": {
+                background: "rgba(100, 100, 100, 0.4)",
+                borderRadius: "4px",
+                "&:hover": {
+                  background: "rgba(100, 100, 100, 0.7)",
+                },
+              },
+              "&::-webkit-scrollbar-track": {
+                background: "transparent",
+              },
+              display: "flex",
+              flexDirection: "column",
+              opacity: snapshot.isDraggingOver ? 0.7 : 1,
+              transition: "opacity 0.2s ease",
+            }}
+          >
+            {visibleTasks?.length === 0 && (
+              <Typography
+                variant="body2"
+                color="text.secondary"
+                sx={{
+                  textAlign: "center",
+                  p: 2,
+                  my: 1,
+                  border: "1px dashed",
+                  borderColor: "divider",
+                  borderRadius: 2,
+                }}
+              >
+                Sin coincidencias en esta columna
+              </Typography>
+            )}
+            {(visibleTasks ?? column.tasks)?.map((task, idx) => (
+              <CardComponent
+                key={task.id}
+                index={idx}
+                now={now}
+                item={task}
+                progressPct={
+                  task.status === "Completed"
+                    ? 100
+                    : columns.length <= 1
+                      ? 0
+                      : Math.round((index / (columns.length - 1)) * 100)
+                }
+                handleOpenModalDetailTask={handleOpenModalDetailTask}
+                tags={tags}
+              />
+            ))}
+            {provided.placeholder}
+          </Box>
+        )}
+      </Droppable>
 
       {/* Menu Popover */}
       <Popover

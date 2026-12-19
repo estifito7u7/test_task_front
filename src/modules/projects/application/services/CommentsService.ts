@@ -1,15 +1,14 @@
-
 // import { AxiosResponse } from "axios";
 // import { CommentsHttpRepository } from "../../infrastructure/http/CommentHttpRepository";
-// import { GetCommentsCase } from "../use-cases/comments/GetCommentsCase";
-// import { PostCommentCase } from "../use-cases/comments/PostCommentCase";
-// import { DeleteCommentCase } from "../use-cases/comments/DeleteCommentCase";
-// import { PutCommentCase } from "../use-cases/comments/PutCommentCase";
+// import { GetCommentsCase } from "../useCases/comments/GetCommentsCase";
+// import { PostCommentCase } from "../useCases/comments/PostCommentCase";
+// import { DeleteCommentCase } from "../useCases/comments/DeleteCommentCase";
+// import { PutCommentCase } from "../useCases/comments/PutCommentCase";
 // import { CommentModel, ReactionModel } from "../../domain/models/CommentModel";
-// import { GetReactionsCase } from "../use-cases/comments/Reactions/GetReactionsCase";
-// import { PostReactionCase } from "../use-cases/comments/Reactions/PostReactionCase";
-// import { PutReactionCase } from "../use-cases/comments/Reactions/PutReactionCase";
-// import { DeleteReactionCase } from "../use-cases/comments/Reactions/DeleteReactionCase";
+// import { GetReactionsCase } from "../useCases/comments/reactions/GetReactionsCase";
+// import { PostReactionCase } from "../useCases/comments/reactions/PostReactionCase";
+// import { PutReactionCase } from "../useCases/comments/reactions/PutReactionCase";
+// import { DeleteReactionCase } from "../useCases/comments/reactions/DeleteReactionCase";
 // class CommentsService {
 //     private commentsHttpRepository: CommentsHttpRepository;
 //     private getCommentsCase: GetCommentsCase;
@@ -21,7 +20,7 @@
 //     private putReactionCase: PutReactionCase;
 //     private deleteReactionCase: DeleteReactionCase;
 //     constructor() {
-//         this.commentsHttpRepository = new CommentsHttpRepository();
+//         this.commentsHttpRepository = repository;
 //         this.getCommentsCase = new GetCommentsCase(this.commentsHttpRepository);
 //         this.postCommentCase = new PostCommentCase(this.commentsHttpRepository);
 //         this.putCommentCase = new PutCommentCase(this.commentsHttpRepository);
@@ -47,7 +46,7 @@
 //         return result;
 //     }
 
-//     async deleteComment(data:number): Promise<AxiosResponse> {
+//     async deleteComment(data:number): Promise<void> {
 //         const result = await this.deleteCommentCase.execute(data);
 //         return result;
 //     }
@@ -67,75 +66,71 @@
 //         return result;
 //     }
 
-//     async deleteReaction(data:number): Promise<AxiosResponse> {
+//     async deleteReaction(data:number): Promise<void> {
 //         const result = await this.deleteReactionCase.execute(data);
 //         return result;
 //     }
-    
-    
+
 // }
 
 // const commentsService = new CommentsService();
 // export default commentsService;
 
-
-
-
-
 // application/services/CommentsService.ts
-import { AxiosResponse } from "axios";
-import { CommentsHttpRepository } from "../../infrastructure/http/CommentHttpRepository";
-import { GetCommentsCase } from "../use-cases/comments/GetCommentsCase";
-import { PostCommentCase } from "../use-cases/comments/PostCommentCase";
-import { DeleteCommentCase } from "../use-cases/comments/DeleteCommentCase";
-import { PutCommentCase } from "../use-cases/comments/PutCommentCase";
-import { CommentModel } from "../../domain/models/CommentModel";
-import { PostReactionCase } from "../use-cases/comments/Reactions/PostReactionCase";
+import type { CommentRepository } from "../../domain/repositories/comment.repository";
+import { GetCommentsCase } from "../useCases/comments/GetCommentsCase";
+import { PostCommentCase } from "../useCases/comments/PostCommentCase";
+import { DeleteCommentCase } from "../useCases/comments/DeleteCommentCase";
+import { PutCommentCase } from "../useCases/comments/PutCommentCase";
+import {
+  CommentModel,
+  CreateCommentInput,
+} from "../../domain/models/CommentModel";
+import { PostReactionCase } from "../useCases/comments/reactions/PostReactionCase";
 
-class CommentsService {
-    private commentsHttpRepository: CommentsHttpRepository;
-    private getCommentsCase: GetCommentsCase;
-    private postCommentCase: PostCommentCase;
-    private putCommentCase: PutCommentCase;
-    private deleteCommentCase: DeleteCommentCase;
-    private postReactionCase: PostReactionCase;
+export class CommentsService {
+  private commentsHttpRepository: CommentRepository;
+  private getCommentsCase: GetCommentsCase;
+  private postCommentCase: PostCommentCase;
+  private putCommentCase: PutCommentCase;
+  private deleteCommentCase: DeleteCommentCase;
+  private postReactionCase: PostReactionCase;
 
-    constructor() {
-        this.commentsHttpRepository = new CommentsHttpRepository();
-        this.getCommentsCase = new GetCommentsCase(this.commentsHttpRepository);
-        this.postCommentCase = new PostCommentCase(this.commentsHttpRepository);
-        this.putCommentCase = new PutCommentCase(this.commentsHttpRepository);
-        this.deleteCommentCase = new DeleteCommentCase(this.commentsHttpRepository);
-        this.postReactionCase = new PostReactionCase(this.commentsHttpRepository);
-    }
+  constructor(repository: CommentRepository) {
+    this.commentsHttpRepository = repository;
+    this.getCommentsCase = new GetCommentsCase(this.commentsHttpRepository);
+    this.postCommentCase = new PostCommentCase(this.commentsHttpRepository);
+    this.putCommentCase = new PutCommentCase(this.commentsHttpRepository);
+    this.deleteCommentCase = new DeleteCommentCase(this.commentsHttpRepository);
+    this.postReactionCase = new PostReactionCase(this.commentsHttpRepository);
+  }
 
-    // COMENTARIOS
-    async getComments(id: number): Promise<CommentModel[]> {
-        return await this.getCommentsCase.execute(id);
-    }
+  // COMENTARIOS
+  async getComments(id: number): Promise<CommentModel[]> {
+    return await this.getCommentsCase.execute(id);
+  }
 
-    // ✅ NUEVO: Replies
-    async getCommentsReplies(parentId: number): Promise<CommentModel[]> {
-        return await this.getCommentsCase.executeReplies(parentId);
-    }
+  async getCommentsReplies(parentId: number): Promise<CommentModel[]> {
+    return await this.getCommentsCase.executeReplies(parentId);
+  }
 
-    async postComment(data: { evidence_id: number; text: string; parent_id?: number }): Promise<CommentModel> {
-        return await this.postCommentCase.execute(data);
-    }
+  async postComment(data: CreateCommentInput): Promise<CommentModel> {
+    return await this.postCommentCase.execute(data);
+  }
 
-    async putComment(id: number, data: { text: string }): Promise<CommentModel> {
-        return await this.putCommentCase.execute(id, data);
-    }
+  async putComment(id: number, data: { text: string }): Promise<CommentModel> {
+    return await this.putCommentCase.execute(id, data);
+  }
 
-    async deleteComment(data: number): Promise<AxiosResponse> {
-        return await this.deleteCommentCase.execute(data);
-    }
+  async deleteComment(data: number): Promise<void> {
+    return await this.deleteCommentCase.execute(data);
+  }
 
-    // REACCIONES
-    async postReaction(data: { comment: number; type: "like" | "dislike" }): Promise<unknown> {
-        return await this.postReactionCase.execute(data);
-    }
+  // REACCIONES
+  async postReaction(data: {
+    comment: number;
+    type: "like" | "dislike";
+  }): Promise<unknown> {
+    return await this.postReactionCase.execute(data);
+  }
 }
-
-const commentsService = new CommentsService();
-export default commentsService;

@@ -1,5 +1,4 @@
-import { UserModel } from "@/modules/authentification/domain/models/UserModel";
-
+import type { UserModel } from "../../../authentification/domain/models/UserModel";
 
 export type TemplateModel = {
   id?: number;
@@ -7,10 +6,11 @@ export type TemplateModel = {
   description?: string;
   image?: string | File | null;
   columns?: string[];
-  user?: UserModel
+  user?: UserModel;
   published?: boolean;
   average_rating?: number;
-  rating_count?: number;  // Opcional si quieres mostrar
+  rating_count?: number;
+  has_imported?: boolean;
 };
 export type TemplateRatingModel = {
   id?: number;
@@ -18,3 +18,8 @@ export type TemplateRatingModel = {
   user: number;
   rating: number;
 };
+
+export interface TemplateColumn {
+  id: string;
+  name: string;
+}

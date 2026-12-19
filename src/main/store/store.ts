@@ -1,11 +1,11 @@
-import { configureStore } from '@reduxjs/toolkit';
-import themeSlice from './Slices/themeSlice';
-import { languageSlice } from './Slices/language';
-import authReducer from '../../modules/authentification/presentation/slices/authSlice';
-import { ProjectModel } from '@/modules/projects/domain/models/ProjectModel';
-import { ProjectSlice } from '@/modules/projects/presentation/slice/projectSlice';
-import { AuthState } from '@/modules/authentification/domain/models/AuthModel';
-import websocketReducer, { WebSocketState } from './Slices/websocketSlice';
+import { configureStore } from "@reduxjs/toolkit";
+import themeSlice from "./Slices/themeSlice";
+import { languageSlice } from "./Slices/language";
+import authReducer from "../../modules/authentification/presentation/slices/authSlice";
+import { ProjectModel } from "@/modules/projects/domain/models/ProjectModel";
+import { ProjectSlice } from "@/modules/projects/presentation/slices/projectSlice";
+import { AuthState } from "@/modules/authentification/domain/models/AuthModel";
+import websocketReducer, { WebSocketState } from "./Slices/websocketSlice";
 export interface AppStore {
   theme: string;
   language: string;

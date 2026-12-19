@@ -14,7 +14,8 @@ import ThumbUpIcon from "@mui/icons-material/ThumbUp";
 import ThumbDownIcon from "@mui/icons-material/ThumbDown";
 import UndoIcon from "@mui/icons-material/Undo";
 import { ReviewTasksModel } from "@/modules/projects/domain/models/ReviewTasksModel";
-import { FilesModel } from "@/modules/projects/domain/models/FIlesModel";
+import { FilesModel } from "@/modules/projects/domain/models/FilesModel";
+import { formatDateTimeCR } from "@/core/utils/dateTime";
 
 interface Props {
   task: ReviewTasksModel;
@@ -54,7 +55,12 @@ export default function TaskItem({
       }}
     >
       <Box sx={{ minWidth: 0, flex: 1 }}>
-        <Typography variant="subtitle2" fontWeight={700} noWrap title={task.name}>
+        <Typography
+          variant="subtitle2"
+          fontWeight={700}
+          noWrap
+          title={task.name}
+        >
           {task.name}
         </Typography>
         <Typography
@@ -78,9 +84,57 @@ export default function TaskItem({
           variant={isCompleted ? "filled" : "outlined"}
           sx={{ fontWeight: 600 }}
         />
+        {isCompleted && (
+          <Chip
+            size="small"
+            variant="outlined"
+            sx={{ ml: 0.5 }}
+            color={
+              task.review?.status === "approved"
+                ? "success"
+                : task.review?.status === "changes_requested"
+                  ? "error"
+                  : "warning"
+            }
+            label={
+              task.review?.status === "approved"
+                ? "Aprobada"
+                : task.review?.status === "changes_requested"
+                  ? "Requiere cambios"
+                  : "En revisión"
+            }
+          />
+        )}
+        {task.review?.reviewer && (
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ display: "block", mt: 0.75 }}
+          >
+            Revisado por {task.review.reviewer}
+            {task.review.reviewed_at
+              ? ` · ${formatDateTimeCR(task.review.reviewed_at)}`
+              : ""}
+          </Typography>
+        )}
+        {task.review?.reason && (
+          <Typography
+            variant="caption"
+            color="error.main"
+            sx={{ display: "block", mt: 0.5, overflowWrap: "anywhere" }}
+          >
+            Motivo: {task.review.reason}
+          </Typography>
+        )}
       </Box>
 
-      <Stack direction="row" spacing={0.7} alignItems="center" flexWrap="wrap" useFlexGap>
+      <Stack
+        direction="row"
+        spacing={0.7}
+        alignItems="center"
+        flexWrap="wrap"
+        useFlexGap
+      >
         {task.is_evidence && (
           <Tooltip title="Ver evidencias" arrow>
             <IconButton

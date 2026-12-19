@@ -1,3 +1,5 @@
+import AppForm from "@/core/ui/components/AppForm";
+import { taskNestedFormSx } from "./taskNestedFormStyles";
 import {
   Button,
   TextField,
@@ -14,11 +16,12 @@ import { useSelector } from "react-redux";
 import { RootState } from "@/main/store/store";
 import { TaskMoveProjectModel } from "@/modules/projects/domain/models/TaskMoveProjectModel";
 import { TaskModel } from "@/modules/projects/domain/models/TaskModel";
-import projectService from "@/modules/projects/application/services/ProjectService";
+import projectService from "@/modules/projects/composition/projectService";
 import { ProjectModel } from "@/modules/projects/domain/models/ProjectModel";
-import tasksService from "@/modules/projects/application/services/TasksService";
+import tasksService from "@/modules/projects/composition/tasksService";
 import dayjs from "dayjs";
-import isSameOrBefore from 'dayjs/plugin/isSameOrBefore';
+import isSameOrBefore from "dayjs/plugin/isSameOrBefore";
+import { COSTA_RICA_TIMEZONE, dayjsInCostaRica } from "@/core/utils/dateTime";
 
 interface Props {
   handleRefreshData: () => void;
@@ -34,18 +37,21 @@ const TaskMoveProject = ({ handleRefreshData, task, onClose }: Props) => {
     project: "",
     column: "",
   });
-dayjs.extend(isSameOrBefore);
+  dayjs.extend(isSameOrBefore);
 
-const assignedProjects = projects.filter((p) => {
-  const isNotCurrent = p.id !== project.id;
-  const isAssigned = p.assign?.includes(user!.id);
-  const isEndDateValid =
-    !task.end_date || dayjs(task.end_date).isSameOrBefore(dayjs(p.end_date));
+  const assignedProjects = projects.filter((p) => {
+    const isNotCurrent = p.id !== project.id;
+    const isAssigned = p.assign?.includes(user!.id);
+    const isEndDateValid =
+      !task.end_date ||
+      dayjsInCostaRica(task.end_date).isSameOrBefore(
+        p.end_date
+          ? dayjsInCostaRica(p.end_date)
+          : dayjs().tz(COSTA_RICA_TIMEZONE),
+      );
 
-  return isNotCurrent && isAssigned && isEndDateValid;
-});
-
-
+    return isNotCurrent && isAssigned && isEndDateValid;
+  });
 
   const validationSchema = yup.object({});
 
@@ -86,17 +92,22 @@ const assignedProjects = projects.filter((p) => {
   }, []);
 
   useEffect(() => {
-  console.log(assignedProjects)
-  }, [assignedProjects])
-  
+    console.log(assignedProjects);
+  }, [assignedProjects]);
 
   return (
-    <Box sx={{ p: 2, minWidth: 250 }}>
-      <form onSubmit={formik.handleSubmit}>
-        <Typography variant="h5" mb={2} textAlign="center">
-          Agregar Columna
+    <Box sx={taskNestedFormSx}>
+      <AppForm onSubmit={formik.handleSubmit}>
+        <Typography className="nested-form-eyebrow">
+          DESTINO DE LA TAREA
+        </Typography>
+        <Typography className="nested-form-title" variant="h5">
+          Mover tarea
         </Typography>
 
+        <Typography className="nested-form-description">
+          Elige el proyecto y la columna de destino para esta tarea.
+        </Typography>
         <Grid
           container
           spacing={2}
@@ -161,7 +172,7 @@ const assignedProjects = projects.filter((p) => {
                       <MenuItem
                         key={column.id}
                         value={column.id}
-                        disabled={index !== 0} 
+                        disabled={index !== 0}
                       >
                         {column.name}
                       </MenuItem>
@@ -176,16 +187,20 @@ const assignedProjects = projects.filter((p) => {
           )}
         </Grid>
 
-        <Button
-          fullWidth
-          variant="contained"
-          color="primary"
-          type="submit"
-          sx={{ mt: 3 }}
-        >
-          Mover tarea
-        </Button>
-      </form>
+        <Box className="nested-form-footer">
+          <Button onClick={onClose} sx={{ color: "text.secondary" }}>
+            Cancelar
+          </Button>
+          <Button
+            variant="contained"
+            color="primary"
+            type="submit"
+            sx={{ py: 1 }}
+          >
+            Mover tarea
+          </Button>
+        </Box>
+      </AppForm>
     </Box>
   );
 };

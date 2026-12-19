@@ -1,19 +1,26 @@
-import React, { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { MouseEvent } from "react";
+import { useProtectedImage } from "@/core/ui/hooks/useProtectedImage";
+import ProtectedAvatar from "@/core/ui/components/ProtectedAvatar";
 import {
+  Box,
+  Button,
   Card,
+  CardActions,
+  CardContent,
   CardHeader,
   CardMedia,
-  CardContent,
+  Chip,
   IconButton,
-  Typography,
-  Box,
-  Rating,
-  Avatar,
   Menu,
   MenuItem,
+  Rating,
+  Tooltip,
+  Typography,
   useTheme,
-  CardActions,
 } from "@mui/material";
+import { alpha } from "@mui/material/styles";
+import ViewKanbanOutlinedIcon from "@mui/icons-material/ViewKanbanOutlined";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
@@ -21,8 +28,8 @@ import PublishIcon from "@mui/icons-material/Publish";
 import UnpublishedIcon from "@mui/icons-material/Unpublished";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
-import { TemplateModel } from "@/modules/templates/domain/models/TemplateModel";
-import { useLanguage } from "@/main/I18n/hooks/useLocalization";
+import { useTranslation } from "react-i18next";
+import type { TemplateModel } from "../../../domain/models/TemplateModel";
 
 interface Props {
   template: TemplateModel;
@@ -30,8 +37,13 @@ interface Props {
   handleUpdate: (template: TemplateModel) => void;
   handlePublish?: (template: TemplateModel) => void;
   handleUnpublish?: (template: TemplateModel) => void;
-  handleRatingChange: (rating: number, template: TemplateModel) => void;
+  handleRatingChange: (
+    rating: number,
+    template: TemplateModel,
+  ) => Promise<boolean>;
   handleImport: (template: TemplateModel) => void;
+  hasImported: boolean;
+  isImporting: boolean;
   isMyTemplatesView: boolean;
 }
 
@@ -43,16 +55,45 @@ const TemplateCard = ({
   handleUnpublish,
   handleRatingChange,
   handleImport,
+  hasImported,
+  isImporting,
   isMyTemplatesView,
 }: Props) => {
   const theme = useTheme();
-  const { t } = useLanguage();
+  const { t } = useTranslation();
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const [hover, setHover] = useState(false);
-  const [userRating, setUserRating] = useState<number>(template.average_rating || 0);
+  const [ratingPending, setRatingPending] = useState(false);
+  const protectedImage = useProtectedImage(
+    typeof template.image === "string" ? template.image : null,
+  );
+  const localImage = useMemo(
+    () =>
+      template.image instanceof File
+        ? URL.createObjectURL(template.image)
+        : null,
+    [template.image],
+  );
+  useEffect(
+    () => () => {
+      if (localImage) URL.revokeObjectURL(localImage);
+    },
+    [localImage],
+  );
+  const imageSource = localImage ?? protectedImage;
+  const [userRating, setUserRating] = useState<number>(
+    template.average_rating || 0,
+  );
 
   const openMenu = Boolean(anchorEl);
-  const handleMenuOpen = (event: React.MouseEvent<HTMLButtonElement>) =>
+  const publisherName =
+    template.user?.get_full_name?.trim() ||
+    [template.user?.first_name, template.user?.last_name]
+      .filter(Boolean)
+      .join(" ") ||
+    template.user?.email ||
+    t("templates.card.unknownPublisher");
+  const handleMenuOpen = (event: MouseEvent<HTMLButtonElement>) =>
     setAnchorEl(event.currentTarget);
   const handleMenuClose = () => setAnchorEl(null);
 
@@ -76,10 +117,15 @@ const TemplateCard = ({
     handleMenuClose();
   };
 
-  const onRatingChange = (rating: number) => {
-    if (!rating || !template.published || isMyTemplatesView) return;
-    handleRatingChange(rating, template);
-    setUserRating(rating);
+  const onRatingChange = async (rating: number) => {
+    if (!rating || !template.published || isMyTemplatesView || ratingPending)
+      return;
+    setRatingPending(true);
+    try {
+      if (await handleRatingChange(rating, template)) setUserRating(rating);
+    } finally {
+      setRatingPending(false);
+    }
   };
 
   const onImport = () => {
@@ -89,42 +135,87 @@ const TemplateCard = ({
 
   return (
     <Card
+      className="collection-card"
       sx={{
         position: "relative",
-        cursor: "pointer",
+        height: "100%",
+        border: "1px solid",
+        borderColor: "divider",
+        borderRadius: 3,
+        boxShadow: "0 3px 12px rgba(15,23,42,.03)",
         transition: "transform 0.2s, box-shadow 0.2s",
-        "&:hover": { transform: "translateY(-4px)", boxShadow: 6 },
+        "&:hover": {
+          transform: "translateY(-3px)",
+          boxShadow: "0 10px 26px rgba(15,23,42,.08)",
+          borderColor: alpha(theme.palette.primary.main, 0.3),
+        },
+        "@media (prefers-reduced-motion: reduce)": {
+          transition: "none",
+          "&:hover": { transform: "none" },
+        },
       }}
     >
-      {/* CARD HEADER */}
       <CardHeader
-        avatar={<Avatar alt={template.name} src={template.user?.photo!} />}
+        sx={{
+          p: 2,
+          "& .MuiCardHeader-content": { minWidth: 0 },
+          "& .MuiCardHeader-title": {
+            fontSize: 14,
+            fontWeight: 650,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          },
+        }}
+        avatar={
+          <ProtectedAvatar
+            alt={publisherName}
+            source={template.user?.photo}
+            sx={{
+              width: 34,
+              height: 34,
+              fontSize: 13,
+              color: "primary.main",
+              bgcolor: alpha(theme.palette.primary.main, 0.08),
+            }}
+          >
+            {publisherName.charAt(0).toUpperCase()}
+          </ProtectedAvatar>
+        }
         title={template.name}
         subheader={
           template.published && !isMyTemplatesView ? (
-            <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-              <Rating
-                name={`rating-${template.id}`}
-                value={userRating}
-                precision={0.5}
-                readOnly={isMyTemplatesView}
-                onChange={(event, newValue) => onRatingChange(newValue!)}
-                size="small"
-              />
-              <Typography variant="body2" color="text.secondary">
-                {userRating.toFixed(1)}
+            <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
+              <Typography variant="caption" color="text.secondary">
+                {t("templates.card.publishedBy", { name: publisherName })}
               </Typography>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                <Rating
+                  name={`rating-${template.id}`}
+                  value={userRating}
+                  precision={0.5}
+                  disabled={ratingPending}
+                  onChange={(_event, newValue) =>
+                    void onRatingChange(newValue!)
+                  }
+                  size="small"
+                />
+                <Typography variant="body2" color="text.secondary">
+                  {userRating.toFixed(1)}
+                </Typography>
+              </Box>
             </Box>
           ) : null
         }
         action={
           <>
-{/* Menú para Mis Templates */}
             {isMyTemplatesView && (
               <>
                 <IconButton
                   aria-label={t("templates.menu.settings")}
-                  aria-controls={openMenu ? "menu" : undefined}
+                  aria-controls={
+                    openMenu ? `template-menu-${template.id}` : undefined
+                  }
                   aria-haspopup="true"
                   aria-expanded={openMenu ? "true" : undefined}
                   onClick={handleMenuOpen}
@@ -132,7 +223,7 @@ const TemplateCard = ({
                   <MoreVertIcon />
                 </IconButton>
                 <Menu
-                  id="menu"
+                  id={`template-menu-${template.id}`}
                   anchorEl={anchorEl}
                   open={openMenu}
                   onClose={handleMenuClose}
@@ -162,51 +253,124 @@ const TemplateCard = ({
               </>
             )}
 
-            {/* Botón Importar (solo templates públicos) */}
             {!isMyTemplatesView && template.published && (
-              <IconButton
-                color="primary"
-                onClick={onImport}
-                title={t("templates.menu.import")}
+              <Tooltip
+                title={t(
+                  hasImported
+                    ? "templates.messages.alreadyImported"
+                    : "templates.menu.import",
+                )}
               >
-                <FileDownloadIcon />
-              </IconButton>
+                <span>
+                  <IconButton
+                    color="primary"
+                    onClick={onImport}
+                    disabled={hasImported || isImporting}
+                    aria-label={t(
+                      hasImported
+                        ? "templates.messages.alreadyImported"
+                        : "templates.menu.import",
+                    )}
+                  >
+                    <FileDownloadIcon />
+                  </IconButton>
+                </span>
+              </Tooltip>
             )}
           </>
         }
       />
 
-      {/* CONTENIDO CON OVERLAY CONTROLADO */}
       <Box
+        className="template-card-body"
         onMouseEnter={() => setHover(true)}
         onMouseLeave={() => setHover(false)}
         sx={{ position: "relative" }}
       >
-        {/* Imagen */}
-        <CardMedia
-          sx={{borderRadius:"0px"}}
-          component="img"
-          height="180"
-          image={
-            template.image instanceof File
-              ? URL.createObjectURL(template.image)
-              : template.image || undefined
-          }
-          alt={template.name}
-        />
+        {imageSource ? (
+          <CardMedia
+            className="collection-media"
+            sx={{ borderRadius: "0px" }}
+            component="img"
+            height="180"
+            image={imageSource}
+            alt={template.name}
+          />
+        ) : (
+          <Box
+            className="collection-media"
+            sx={{
+              height: 180,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              bgcolor: alpha(theme.palette.primary.main, 0.035),
+              backgroundImage: `radial-gradient(${alpha(theme.palette.primary.main, 0.16)} 1px, transparent 1px)`,
+              backgroundSize: "16px 16px",
+            }}
+          >
+            <ViewKanbanOutlinedIcon
+              sx={{ fontSize: 54, color: "primary.main", opacity: 0.45 }}
+            />
+          </Box>
+        )}
 
-        {/* Descripción */}
-        <CardContent>
+        <CardContent sx={{ p: 2 }}>
           <Typography
             variant="body2"
             color="text.secondary"
-            sx={{ height: 60, overflow: "hidden", textOverflow: "ellipsis" }}
+            sx={{
+              height: 60,
+              fontSize: 12,
+              lineHeight: 1.65,
+              overflow: "hidden",
+              display: "-webkit-box",
+              WebkitLineClamp: 3,
+              WebkitBoxOrient: "vertical",
+            }}
           >
             {template.description}
           </Typography>
+          <Box
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 1,
+              mt: 1.5,
+            }}
+          >
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ fontSize: 10 }}
+            >
+              {t("templates.card.columns", {
+                count: template.columns?.length ?? 0,
+              })}
+            </Typography>
+            <Chip
+              size="small"
+              label={t(
+                template.published
+                  ? "templates.card.public"
+                  : "templates.card.private",
+              )}
+              sx={{
+                height: 22,
+                fontSize: 10,
+                bgcolor: alpha(
+                  template.published
+                    ? theme.palette.success.main
+                    : theme.palette.primary.main,
+                  0.08,
+                ),
+                color: template.published ? "success.main" : "text.secondary",
+              }}
+            />
+          </Box>
         </CardContent>
 
-        {/* OVERLAY: Solo cubre imagen + descripción */}
         {hover && (
           <Box
             sx={{
@@ -214,7 +378,7 @@ const TemplateCard = ({
               top: 0,
               left: 0,
               right: 0,
-              bottom: 56, // Deja espacio para CardActions
+              bottom: isMyTemplatesView ? 48 : 0,
               bgcolor: "background.paper",
               color: theme.palette.text.primary,
               zIndex: 4,
@@ -225,8 +389,7 @@ const TemplateCard = ({
               pt: 2,
               px: 2,
               gap: 1.5,
-              pointerEvents: "none", 
-             
+              pointerEvents: "none",
             }}
           >
             <Typography variant="subtitle1" fontWeight={700} align="center">
@@ -248,9 +411,9 @@ const TemplateCard = ({
                 },
               }}
             >
-              {template.columns?.map((col: any, index: number) => (
+              {template.columns?.map((col, index: number) => (
                 <Box
-                  key={col.id || index}
+                  key={`${col}-${index}`}
                   sx={{
                     minWidth: 140,
                     width: 140,
@@ -258,7 +421,9 @@ const TemplateCard = ({
                     bgcolor: theme.palette.background.default,
                     borderRadius: 2,
                     p: 1.5,
-                    boxShadow: "0 2px 8px rgba(0,0,0,0.12)",
+                    border: "1px solid",
+                    borderColor: "divider",
+                    boxShadow: "none",
                     display: "flex",
                     flexDirection: "column",
                     transition: "all 0.2s",
@@ -287,15 +452,29 @@ const TemplateCard = ({
           </Box>
         )}
 
-        {/* ACCIONES: Siempre visibles y clicables */}
-        {isMyTemplatesView &&
-         <CardActions disableSpacing sx={{ position: "relative", zIndex: 5 }} onClick={onEdit}>
-          <IconButton aria-label="Ir al proyecto">
-            <ArrowUpwardIcon />
-          </IconButton>
-        </CardActions>
-        }
-       
+        {isMyTemplatesView && (
+          <CardActions
+            disableSpacing
+            sx={{
+              position: "relative",
+              zIndex: 5,
+              px: 2,
+              py: 1,
+              borderTop: "1px solid",
+              borderColor: "divider",
+              justifyContent: "flex-end",
+            }}
+          >
+            <Button
+              size="small"
+              onClick={onEdit}
+              endIcon={<ArrowUpwardIcon sx={{ fontSize: 16 }} />}
+              sx={{ fontSize: 11 }}
+            >
+              {t("templates.actions.editTemplate")}
+            </Button>
+          </CardActions>
+        )}
       </Box>
     </Card>
   );

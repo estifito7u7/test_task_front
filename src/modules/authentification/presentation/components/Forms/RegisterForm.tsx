@@ -1,8 +1,9 @@
+import AppForm from "@/core/ui/components/AppForm";
 import { Button, TextField, Typography, InputAdornment } from "@mui/material";
 import * as yup from "yup";
 import { useFormik, FormikHelpers } from "formik";
 import { useState, ChangeEvent } from "react";
-import authentificationService from "@/modules/authentification/application/services/AuthentificationService";
+import authentificationService from "@/modules/authentification/composition/authentificationService";
 import { notify } from "@/core/ui/components/NotifyToast";
 import { RegisterModel } from "@/modules/authentification/domain/models/RegisterModel";
 import { useNavigate } from "react-router-dom";
@@ -11,7 +12,17 @@ import EmailIcon from "@mui/icons-material/Email";
 import LockIcon from "@mui/icons-material/Lock";
 import PhotoCameraIcon from "@mui/icons-material/PhotoCamera";
 import { useLanguage } from "@/main/I18n/hooks/useLocalization";
-import { required ,email,confirmed, fileRequired } from "@/main/I18n/helpers/validationFormsTranslate";
+import {
+  required,
+  email,
+  confirmed,
+  fileRequired,
+} from "@/main/I18n/helpers/validationFormsTranslate";
+import {
+  IMAGE_FILE_ACCEPT,
+  validateImageUpload,
+} from "@/core/utils/imageUploadValidation";
+import axios from "axios";
 
 const RegisterForm = () => {
   const { t } = useLanguage();
@@ -19,41 +30,61 @@ const RegisterForm = () => {
   const [photoFile, setPhotoFile] = useState<File | null>(null);
 
   const validationSchema = yup.object({
-     first_name: required(t, "register.fields.firstName"),
-  last_name: required(t, "register.fields.lastName"),
-  email: email(t, "register.fields.email"),
-  password: required(t, "register.fields.password"),
-  re_password: confirmed(t, "register.fields.rePassword", "password"),
-  photo: fileRequired(t, "register.fields.photo"),
-});
+    first_name: required(t, "register.fields.firstName"),
+    last_name: required(t, "register.fields.lastName"),
+    email: email(t, "register.fields.email"),
+    password: required(t, "register.fields.password"),
+    re_password: confirmed(t, "register.fields.rePassword", "password"),
+    photo: fileRequired(t, "register.fields.photo"),
+  });
 
   const handlePost = async (
     values: RegisterModel,
-    file: File | null
+    file: File | null,
   ): Promise<void> => {
     try {
-      const formData = new FormData();
-      formData.append("first_name", values.first_name);
-      formData.append("last_name", values.last_name);
-      formData.append("email", values.email);
-      formData.append("password", values.password);
-      formData.append("re_password", values.re_password);
-      if (file) formData.append("photo", file);
-
-      await authentificationService.postRegister(formData);
+      await authentificationService.postRegister({
+        ...values,
+        photo: file ?? undefined,
+      });
       notify.success(t("register.success.registered"));
       navigate(`/activate/${encodeURIComponent(values.email)}`);
     } catch (error) {
       console.error("Error", error);
-      notify.error(t("register.errors.general"));
+      const responseData = axios.isAxiosError(error)
+        ? (error.response?.data as
+            | {
+                code?: string;
+                error?: string;
+                email?: string[];
+              }
+            | undefined)
+        : undefined;
+      const message =
+        responseData?.code === "account_provider_conflict"
+          ? t("register.errors.providerConflict")
+          : responseData?.error ||
+            responseData?.email?.[0] ||
+            t("register.errors.general");
+      notify.error(message);
     }
   };
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>): void => {
     if (event.target.files && event.target.files.length > 0) {
       const file = event.target.files[0];
+      const validationError = validateImageUpload(file);
+      event.target.value = "";
+      if (validationError) {
+        setPhotoFile(null);
+        void formik.setFieldValue("photo", undefined, false);
+        void formik.setFieldTouched("photo", true, false);
+        formik.setFieldError("photo", validationError);
+        return;
+      }
       setPhotoFile(file);
-      formik.setFieldValue("photo", file);
+      void formik.setFieldValue("photo", file, true);
+      void formik.setFieldTouched("photo", true, false);
     }
   };
 
@@ -67,17 +98,24 @@ const RegisterForm = () => {
       photo: undefined,
     },
     validationSchema: validationSchema,
-    onSubmit: (
+    onSubmit: async (
       values: RegisterModel,
-      helpers: FormikHelpers<RegisterModel>
+      helpers: FormikHelpers<RegisterModel>,
     ) => {
-      handlePost(values, photoFile);
+      const validationError = photoFile ? validateImageUpload(photoFile) : null;
+      if (validationError) {
+        helpers.setFieldError("photo", validationError);
+        await helpers.setFieldTouched("photo", true, false);
+        helpers.setSubmitting(false);
+        return;
+      }
+      await handlePost(values, photoFile);
       helpers.setSubmitting(false);
     },
   });
 
   return (
-    <form
+    <AppForm
       onSubmit={formik.handleSubmit}
       encType="multipart/form-data"
       noValidate
@@ -91,7 +129,18 @@ const RegisterForm = () => {
         onChange={formik.handleChange}
         error={formik.touched.first_name && Boolean(formik.errors.first_name)}
         helperText={formik.touched.first_name && formik.errors.first_name}
-        sx={{ mb: 2, "& .MuiOutlinedInput-root": { borderRadius: 3 } }}
+        sx={{
+          mb: 1.5,
+          "& .MuiOutlinedInput-root": {
+            borderRadius: 2.5,
+            "&:not(.Mui-error) fieldset": { borderColor: "divider" },
+            "&:hover:not(.Mui-error) fieldset": { borderColor: "primary.main" },
+            "&.Mui-focused:not(.Mui-error) fieldset": {
+              borderColor: "primary.main",
+            },
+          },
+          "& .MuiInputAdornment-root": { color: "text.secondary" },
+        }}
         InputProps={{
           startAdornment: (
             <InputAdornment position="start">
@@ -110,7 +159,18 @@ const RegisterForm = () => {
         onChange={formik.handleChange}
         error={formik.touched.last_name && Boolean(formik.errors.last_name)}
         helperText={formik.touched.last_name && formik.errors.last_name}
-        sx={{ mb: 2, "& .MuiOutlinedInput-root": { borderRadius: 3 } }}
+        sx={{
+          mb: 1.5,
+          "& .MuiOutlinedInput-root": {
+            borderRadius: 2.5,
+            "&:not(.Mui-error) fieldset": { borderColor: "divider" },
+            "&:hover:not(.Mui-error) fieldset": { borderColor: "primary.main" },
+            "&.Mui-focused:not(.Mui-error) fieldset": {
+              borderColor: "primary.main",
+            },
+          },
+          "& .MuiInputAdornment-root": { color: "text.secondary" },
+        }}
         InputProps={{
           startAdornment: (
             <InputAdornment position="start">
@@ -129,7 +189,18 @@ const RegisterForm = () => {
         onChange={formik.handleChange}
         error={formik.touched.email && Boolean(formik.errors.email)}
         helperText={formik.touched.email && formik.errors.email}
-        sx={{ mb: 2, "& .MuiOutlinedInput-root": { borderRadius: 3 } }}
+        sx={{
+          mb: 1.5,
+          "& .MuiOutlinedInput-root": {
+            borderRadius: 2.5,
+            "&:not(.Mui-error) fieldset": { borderColor: "divider" },
+            "&:hover:not(.Mui-error) fieldset": { borderColor: "primary.main" },
+            "&.Mui-focused:not(.Mui-error) fieldset": {
+              borderColor: "primary.main",
+            },
+          },
+          "& .MuiInputAdornment-root": { color: "text.secondary" },
+        }}
         InputProps={{
           startAdornment: (
             <InputAdornment position="start">
@@ -149,7 +220,18 @@ const RegisterForm = () => {
         onChange={formik.handleChange}
         error={formik.touched.password && Boolean(formik.errors.password)}
         helperText={formik.touched.password && formik.errors.password}
-        sx={{ mb: 2, "& .MuiOutlinedInput-root": { borderRadius: 3 } }}
+        sx={{
+          mb: 1.5,
+          "& .MuiOutlinedInput-root": {
+            borderRadius: 2.5,
+            "&:not(.Mui-error) fieldset": { borderColor: "divider" },
+            "&:hover:not(.Mui-error) fieldset": { borderColor: "primary.main" },
+            "&.Mui-focused:not(.Mui-error) fieldset": {
+              borderColor: "primary.main",
+            },
+          },
+          "& .MuiInputAdornment-root": { color: "text.secondary" },
+        }}
         InputProps={{
           startAdornment: (
             <InputAdornment position="start">
@@ -169,7 +251,18 @@ const RegisterForm = () => {
         onChange={formik.handleChange}
         error={formik.touched.re_password && Boolean(formik.errors.re_password)}
         helperText={formik.touched.re_password && formik.errors.re_password}
-        sx={{ mb: 2, "& .MuiOutlinedInput-root": { borderRadius: 3 } }}
+        sx={{
+          mb: 1.5,
+          "& .MuiOutlinedInput-root": {
+            borderRadius: 2.5,
+            "&:not(.Mui-error) fieldset": { borderColor: "divider" },
+            "&:hover:not(.Mui-error) fieldset": { borderColor: "primary.main" },
+            "&.Mui-focused:not(.Mui-error) fieldset": {
+              borderColor: "primary.main",
+            },
+          },
+          "& .MuiInputAdornment-root": { color: "text.secondary" },
+        }}
         InputProps={{
           startAdornment: (
             <InputAdornment position="start">
@@ -189,7 +282,11 @@ const RegisterForm = () => {
           borderRadius: 3,
           fontWeight: 600,
           display: "flex",
-          justifyContent: "space-between",
+          justifyContent: "flex-start",
+          textAlign: "left",
+          overflowWrap: "anywhere",
+          minWidth: 0,
+          "& .MuiButton-startIcon": { flexShrink: 0 },
         }}
         startIcon={<PhotoCameraIcon />}
       >
@@ -197,7 +294,7 @@ const RegisterForm = () => {
         <input
           type="file"
           hidden
-          accept="image/*"
+          accept={IMAGE_FILE_ACCEPT}
           onChange={handleFileChange}
         />
       </Button>
@@ -215,18 +312,19 @@ const RegisterForm = () => {
         sx={{
           borderRadius: 3,
           fontWeight: 600,
-          fontSize: "16px",
-          color: "white",
-          boxShadow: "0px 4px 12px rgba(0,0,0,0.15)",
+          fontSize: "15px",
+          py: 1.5,
+          textTransform: "none",
+          color: "primary.contrastText",
+          boxShadow: "0 4px 12px rgba(236,164,119,0.10)",
           "&:hover": {
-            transform: "scale(1.02)",
-            boxShadow: "0 6px 16px rgba(0,0,0,0.2)",
+            boxShadow: "0 6px 16px rgba(236,164,119,0.15)",
           },
         }}
       >
         {t("register.buttons.submit")}
       </Button>
-    </form>
+    </AppForm>
   );
 };
 

@@ -1,7 +1,5 @@
-import { useEffect, useState } from "react";
-import { ErrorMessage, useFormikContext, FormikProps, getIn } from "formik";
+import { ErrorMessage, FormikProps, getIn } from "formik";
 import TextField from "@mui/material/TextField";
-import MenuItem from "@mui/material/MenuItem";
 import Button from "@mui/material/Button";
 import Grid from "@mui/material/Grid";
 import Box from "@mui/material/Box";
@@ -67,7 +65,7 @@ const MultiInputGroup = ({ t, props }: FieldsProps) => {
               onChange={handleChange}
               error={Boolean(
                 getIn(touched, `tags[${index}].name`) &&
-                  getIn(errors, `tags[${index}].name`)
+                  getIn(errors, `tags[${index}].name`),
               )}
               helperText={<ErrorMessage name={`tags[${index}].name`} />}
               sx={{ "& fieldset": { borderColor: "text.quaternary" } }}
@@ -88,7 +86,7 @@ const MultiInputGroup = ({ t, props }: FieldsProps) => {
               onChange={handleChange}
               error={Boolean(
                 getIn(touched, `tags[${index}].color`) &&
-                  getIn(errors, `tags[${index}].color`)
+                  getIn(errors, `tags[${index}].color`),
               )}
               helperText={<ErrorMessage name={`tags[${index}].color`} />}
               sx={{
@@ -117,7 +115,11 @@ const MultiInputGroup = ({ t, props }: FieldsProps) => {
         <Button
           variant="text"
           fullWidth
-          sx={{ border: "1px #4E83E3 dashed", textTransform: "none" }}
+          sx={{
+            border: "1px dashed",
+            borderColor: "primary.main",
+            textTransform: "none",
+          }}
           onClick={handleAddInput}
           startIcon={<AddIcon />}
         >

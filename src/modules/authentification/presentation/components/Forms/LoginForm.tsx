@@ -1,3 +1,4 @@
+import AppForm from "@/core/ui/components/AppForm";
 import {
   Button,
   TextField,
@@ -13,15 +14,16 @@ import {
 import { useFormik } from "formik";
 import * as yup from "yup";
 import { useDispatch } from "react-redux";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { AppDispatch } from "@/main/store/store";
 import { setCredentials, logOut } from "../../slices/authSlice";
-import authentificationService from "@/modules/authentification/application/services/AuthentificationService";
+import authentificationService from "@/modules/authentification/composition/authentificationService";
 import { useState } from "react";
 import { GoogleLogin } from "@react-oauth/google";
 import { Login as LoginIcon } from "@mui/icons-material";
 import { useLanguage } from "@/main/I18n/hooks/useLocalization";
 import axios from "axios";
+import { jwtDecode } from "jwt-decode";
 
 interface Props {
   handleOpenModal: () => void;
@@ -34,6 +36,17 @@ type GoogleCredentialResponse = {
 const LoginForm = ({ handleOpenModal }: Props) => {
   const dispatch = useDispatch<AppDispatch>();
   const navigate = useNavigate();
+  const location = useLocation();
+  const from = location.state?.from;
+  const destination =
+    typeof from === "string" &&
+    from.startsWith("/") &&
+    !from.startsWith("//") &&
+    !from.includes("\\") &&
+    from !== "/" &&
+    !from.startsWith("/403")
+      ? from
+      : "/dashboard";
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const { t } = useLanguage();
@@ -55,37 +68,35 @@ const LoginForm = ({ handleOpenModal }: Props) => {
       setLoading(true);
       setErrorMessage(null);
       try {
-        await authentificationService.getCsrfToken();
         const result = await authentificationService.postLogin({
           email: values.email,
           password: values.password,
         });
 
-        if (result.status === 200) {
-          const { access, user } = result.data; // ← backend devuelve solo access + user (refresh va en cookie)
-
-          dispatch(setCredentials({ access, user }));
-          // Opcional: guarda email si rememberMe (solo email, NO tokens)
-          if (values.rememberMe) {
-            localStorage.setItem("rememberedEmail", values.email);
-          } else {
-            localStorage.removeItem("rememberedEmail");
-          }
-
-          // Opcional: verifica inmediatamente con /me/
-          try {
-            const me = await authentificationService.getUser();
-            dispatch(setCredentials({ access, user: me }));
-          } catch {
-            // keep session with login payload if /me fails temporarily
-          }
-
-          navigate("/dashboard");
+        const { access, user } = result;
+        dispatch(setCredentials({ access, user }));
+        if (values.rememberMe) {
+          localStorage.setItem("rememberedEmail", values.email);
+        } else {
+          localStorage.removeItem("rememberedEmail");
         }
+        navigate(destination, { replace: true });
       } catch (error: unknown) {
-        const message = axios.isAxiosError(error)
-          ? (error.response?.data as { error?: string } | undefined)?.error || t("login.errors.general")
-          : t("login.errors.general");
+        const responseData = axios.isAxiosError(error)
+          ? (error.response?.data as
+              | {
+                  code?: string;
+                  error?: string;
+                  non_field_errors?: string[];
+                }
+              | undefined)
+          : undefined;
+        const message =
+          responseData?.code === "account_provider_conflict"
+            ? t("login.errors.passwordProviderConflict")
+            : responseData?.error ||
+              responseData?.non_field_errors?.[0] ||
+              t("login.errors.general");
         setErrorMessage(message);
       } finally {
         setLoading(false);
@@ -93,31 +104,67 @@ const LoginForm = ({ handleOpenModal }: Props) => {
     },
   });
 
-
-
-  const handleGoogleLoginSuccess = async (credentialResponse: GoogleCredentialResponse) => {
+  const handleGoogleLoginSuccess = async (
+    credentialResponse: GoogleCredentialResponse,
+  ) => {
     const credential = credentialResponse.credential;
     if (!credential) return setErrorMessage(t("login.errors.google"));
 
     setLoading(true);
     try {
-      await authentificationService.getCsrfToken();
       const result = await authentificationService.postGoogleLogin(credential);
-      const { access, user } = result.data;
-      dispatch(setCredentials({ access, user }));
-      navigate("/dashboard");
-
-
+      const { access, user } = result;
+      const claims = jwtDecode<{
+        picture?: string;
+        photo?: string;
+        avatar?: string;
+        avatar_url?: string;
+        image?: string;
+      }>(credential);
+      const googlePicture =
+        claims.picture ||
+        claims.photo ||
+        claims.avatar ||
+        claims.avatar_url ||
+        claims.image;
+      const backendPhoto = [
+        user.photo,
+        user.picture,
+        user.avatar,
+        user.avatar_url,
+        user.image,
+      ].find(
+        (value): value is string =>
+          typeof value === "string" &&
+          !!value.trim() &&
+          !["null", "undefined"].includes(value.trim().toLowerCase()),
+      );
+      const profilePhoto = backendPhoto || googlePicture || "";
+      if (googlePicture && user.email) {
+        localStorage.setItem(
+          `google-profile-photo:${user.email.toLowerCase()}`,
+          googlePicture,
+        );
+      }
+      dispatch(
+        setCredentials({ access, user: { ...user, photo: profilePhoto } }),
+      );
+      navigate(destination, { replace: true });
     } catch (error: unknown) {
-      const message = axios.isAxiosError(error)
-        ? (error.response?.data as { error?: string } | undefined)?.error || t("login.errors.google")
-        : t("login.errors.google");
+      const responseData = axios.isAxiosError(error)
+        ? (error.response?.data as
+            | { code?: string; error?: string }
+            | undefined)
+        : undefined;
+      const message =
+        responseData?.code === "account_provider_conflict"
+          ? t("login.errors.googleProviderConflict")
+          : responseData?.error || t("login.errors.google");
       setErrorMessage(message);
     } finally {
       setLoading(false);
     }
   };
-
 
   const handleLogout = async () => {
     try {
@@ -132,7 +179,7 @@ const LoginForm = ({ handleOpenModal }: Props) => {
   };
 
   return (
-    <form onSubmit={formik.handleSubmit}>
+    <AppForm onSubmit={formik.handleSubmit}>
       {errorMessage && (
         <Alert severity="error" sx={{ mb: 2 }}>
           {errorMessage}
@@ -147,7 +194,18 @@ const LoginForm = ({ handleOpenModal }: Props) => {
         onChange={formik.handleChange}
         error={formik.touched.email && Boolean(formik.errors.email)}
         helperText={formik.touched.email && formik.errors.email}
-        sx={{ mb: 2, "& .MuiOutlinedInput-root": { borderRadius: 3 } }}
+        sx={{
+          mb: 1.5,
+          "& .MuiOutlinedInput-root": {
+            borderRadius: 2.5,
+            "&:not(.Mui-error) fieldset": { borderColor: "divider" },
+            "&:hover:not(.Mui-error) fieldset": { borderColor: "primary.main" },
+            "&.Mui-focused:not(.Mui-error) fieldset": {
+              borderColor: "primary.main",
+            },
+          },
+          "& .MuiInputAdornment-root": { color: "text.secondary" },
+        }}
       />
 
       <TextField
@@ -160,7 +218,18 @@ const LoginForm = ({ handleOpenModal }: Props) => {
         onChange={formik.handleChange}
         error={formik.touched.password && Boolean(formik.errors.password)}
         helperText={formik.touched.password && formik.errors.password}
-        sx={{ mb: 2, "& .MuiOutlinedInput-root": { borderRadius: 3 } }}
+        sx={{
+          mb: 1.5,
+          "& .MuiOutlinedInput-root": {
+            borderRadius: 2.5,
+            "&:not(.Mui-error) fieldset": { borderColor: "divider" },
+            "&:hover:not(.Mui-error) fieldset": { borderColor: "primary.main" },
+            "&.Mui-focused:not(.Mui-error) fieldset": {
+              borderColor: "primary.main",
+            },
+          },
+          "& .MuiInputAdornment-root": { color: "text.secondary" },
+        }}
       />
 
       <FormControlLabel
@@ -184,26 +253,30 @@ const LoginForm = ({ handleOpenModal }: Props) => {
         sx={{
           mb: 3,
           borderRadius: 3,
-          fontWeight: 700,
-          fontSize: "16px",
-          fontFamily: "'Inter', sans-serif",
+          fontWeight: 600,
+          fontSize: "15px",
+          py: 1.5,
           textTransform: "none",
-          color: "white",
-          boxShadow: "0px 6px 15px rgba(0,0,0,0.2)",
-          background: "linear-gradient(90deg, #4E83E3 0%, #74A6F8 100%)",
+          fontFamily: "inherit",
+          color: "primary.contrastText",
+          boxShadow: "0 4px 12px rgba(236,164,119,0.10)",
+          bgcolor: "button.main",
           "&:hover": {
-            transform: "scale(1.03)",
-            boxShadow: "0px 8px 20px rgba(0,0,0,0.25)",
-            background: "linear-gradient(90deg, #4672d6 0%, #5e92f0 100%)",
+            boxShadow: "0 6px 16px rgba(236,164,119,0.15)",
+            bgcolor: "button.dark",
           },
-          transition: "all 0.3s ease-in-out",
+          transition: "background 0.2s ease, box-shadow 0.2s ease",
         }}
         disabled={loading}
       >
-        {loading ? <CircularProgress size={24} color="inherit" /> : t("login.submit")}
+        {loading ? (
+          <CircularProgress size={24} color="inherit" />
+        ) : (
+          t("login.submit")
+        )}
       </Button>
 
-      <Divider sx={{ mb: 3, color: "#CBD5E0" }}>{t("login.or")}</Divider>
+      <Divider sx={{ mb: 3, color: "text.secondary" }}>{t("login.or")}</Divider>
 
       <Box display="flex" justifyContent="center" mb={3}>
         <GoogleLogin
@@ -215,11 +288,20 @@ const LoginForm = ({ handleOpenModal }: Props) => {
         />
       </Box>
 
-      <Typography textAlign="center" mt={2} sx={{ fontSize: "14px", color: "#4A5568" }}>
-        {t("login.noAccount")} <Link href="/register">{t("login.register")}</Link>
+      <Typography
+        textAlign="center"
+        mt={2}
+        sx={{ fontSize: "14px", color: "text.secondary" }}
+      >
+        {t("login.noAccount")}{" "}
+        <Link href="/register">{t("login.register")}</Link>
       </Typography>
 
-      <Typography textAlign="center" mt={1} sx={{ fontSize: "14px", color: "#4A5568" }}>
+      <Typography
+        textAlign="center"
+        mt={1}
+        sx={{ fontSize: "14px", color: "text.secondary" }}
+      >
         <Link href="#" onClick={handleOpenModal}>
           {t("login.forgotPassword")}
         </Link>
@@ -234,7 +316,7 @@ const LoginForm = ({ handleOpenModal }: Props) => {
       >
         {t("login.logout")}
       </Button>
-    </form>
+    </AppForm>
   );
 };
 

@@ -1,7 +1,10 @@
-import { AxiosResponse } from "axios";
-import { ArchivedProjectModel } from "../models/ArchivedProjectModel";
+import { ArchivedProjectsPage } from "../models/ArchivedProjectModel";
 
 export interface ArchivedRepository {
-	getArchivesProjects(): Promise<ArchivedProjectModel[]>;
-	postRestoreProject(id: number): Promise<AxiosResponse>;
+  getArchivesProjects(
+    page: number,
+    search: string,
+    priority: string,
+  ): Promise<ArchivedProjectsPage>;
+  postRestoreProject(id: number): Promise<void>;
 }

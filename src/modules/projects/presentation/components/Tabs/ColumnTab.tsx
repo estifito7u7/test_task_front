@@ -1,4 +1,5 @@
 import { ProjectModel } from "@/modules/projects/domain/models/ProjectModel";
+import { formatDateCR } from "@/core/utils/dateTime";
 import Typography from "@mui/material/Typography";
 import Box from "@mui/material/Box";
 import React from "react";
@@ -24,21 +25,24 @@ const ColumnTab = ({ project }: Props) => {
   const [open, setOpen] = React.useState<Record<number, boolean>>({});
   const theme = useTheme();
   return (
-     <Paper
-        elevation={2}
-        sx={{
-          borderRadius: 3,
-          p: { xs: 1.5, md: 2 },
-          height: "100%",
-          overflow: "auto",
-          border: "1px solid",
-          borderColor: "divider",
-          boxShadow: "none",
-          backgroundColor: "background.default",
-        }}
-      >
+    <Paper
+      elevation={2}
+      sx={{
+        borderRadius: 3,
+        p: { xs: 1.5, md: 2 },
+        height: "100%",
+        overflow: "auto",
+        border: "1px solid",
+        borderColor: "divider",
+        boxShadow: "none",
+        backgroundColor: "background.default",
+      }}
+    >
       {project.columns?.map((column: ColumnModel) => (
-        <Table key={column.id} sx={{ "& > *": { borderBottom: "unset" }, mb: 1.5 }}>
+        <Table
+          key={column.id}
+          sx={{ "& > *": { borderBottom: "unset" }, mb: 1.5 }}
+        >
           <TableRow sx={{ bgcolor: "background.default" }}>
             <TableCell>
               <IconButton
@@ -73,38 +77,42 @@ const ColumnTab = ({ project }: Props) => {
                   {!column.tasks ||
                   column.tasks.length === 0 ||
                   column.tasks.every(isEmptyObject) ? (
-                    <Box display={"flex"} flexDirection={"column"} justifyContent={"center"}>
-                          <Lottie
-            animationData={animationData}
-            loop
-            autoplay
-            style={{
-              width: "100%",
-              height: 180,
-              display:"block",
-              justifyContent:"center",
-              textAlign:"center"
-             
-            }}
-          />
-                       <Typography
-                      variant="body1"
-                      gutterBottom
-                      component="div"
-                      textAlign={"center"}
-                      p={2}
+                    <Box
+                      display={"flex"}
+                      flexDirection={"column"}
+                      justifyContent={"center"}
                     >
-                      No hay información
-                    </Typography>
-                      </Box>
-                   
+                      <Lottie
+                        animationData={animationData}
+                        loop
+                        autoplay
+                        style={{
+                          width: "100%",
+                          height: 180,
+                          display: "block",
+                          justifyContent: "center",
+                          textAlign: "center",
+                        }}
+                      />
+                      <Typography
+                        variant="body1"
+                        gutterBottom
+                        component="div"
+                        textAlign={"center"}
+                        p={2}
+                      >
+                        No hay información
+                      </Typography>
+                    </Box>
                   ) : (
                     <>
                       <Typography variant="h6" gutterBottom component="div">
                         Tareas
                       </Typography>
                       <Table size="medium" aria-label="tasks">
-                        <TableHead sx={{        background:theme.palette.primary.main}}>
+                        <TableHead
+                          sx={{ background: theme.palette.primary.main }}
+                        >
                           <TableRow>
                             <TableCell>Id</TableCell>
                             <TableCell>Nombre</TableCell>
@@ -125,8 +133,16 @@ const ColumnTab = ({ project }: Props) => {
                               <TableCell>{task.description}</TableCell>
                               <TableCell>{task.priority}</TableCell>
                               <TableCell>{task.status}</TableCell>
-                              <TableCell>{task.start_date}</TableCell>
-                              <TableCell>{task.end_date}</TableCell>
+                              <TableCell>
+                                {task.start_date
+                                  ? formatDateCR(task.start_date)
+                                  : "—"}
+                              </TableCell>
+                              <TableCell>
+                                {task.end_date
+                                  ? formatDateCR(task.end_date)
+                                  : "—"}
+                              </TableCell>
                             </TableRow>
                           ))}
                         </TableBody>
