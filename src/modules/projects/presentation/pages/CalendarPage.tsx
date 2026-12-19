@@ -479,7 +479,25 @@ const CalendarView: React.FC<CalendarViewProps> = ({
   return (
     <Box sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
       <CustomToolbar />
-      <Box sx={{ flex: 1, position: "relative", overflow: "hidden" }}>
+      <Box
+        sx={{
+          flex: 1,
+          position: "relative",
+          overflow: "hidden",
+          ...(theme.palette.mode === "dark" && {
+            "& .rbc-date-cell .rbc-button-link": {
+              color: theme.palette.text.secondary,
+            },
+            "& .rbc-off-range .rbc-button-link": {
+              color: alpha(theme.palette.text.primary, 0.45),
+            },
+            "& .rbc-current .rbc-button-link": {
+              color: theme.palette.text.primary,
+              fontWeight: 700,
+            },
+          }),
+        }}
+      >
         <Calendar
           localizer={localizer}
           events={events}
@@ -491,7 +509,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
           min={minDate}
           max={maxDate}
           step={60}
-          sx
+          
           timeslots={1}
           showMultiDayTimes
           popup={false}
@@ -506,7 +524,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
             week: "Semana",
             day: "Día",
           }}
-          style={{ height: "100%" ,background:`${theme.palette.background.paper}` }}
+          style={{ height: "100%", background: `${theme.palette.background.paper}` }}
         />
       </Box>
     </Box>

@@ -25,6 +25,7 @@ interface ExpandMoreProps extends IconButtonProps {
 
 const ExpandMore = styled((props: ExpandMoreProps) => {
   const { expand, ...other } = props;
+  void expand;
   return <IconButton {...other} />;
 })(({ theme, expand }) => ({
   marginLeft: "auto",
@@ -67,7 +68,7 @@ const TaskTab = ({ project }: Props) => {
     { field: "status", headerName: "Estado", width: 120 },
     { field: "priority", headerName: "Prioridad", width: 100 },
   ];
-  const generateColumns = (before: any): GridColDef[] => {
+  const generateColumns = (before: Record<string, unknown>): GridColDef[] => {
     return baseColumns.map((col) => ({
       ...col,
       renderCell: (params) => {
@@ -93,14 +94,24 @@ const TaskTab = ({ project }: Props) => {
     }));
   };
   return (
-    <>
+    <Box
+      sx={{
+        height: "100%",
+        overflow: "auto",
+        p: { xs: 1, md: 1.5 },
+        border: "1px solid",
+        borderColor: "divider",
+        borderRadius: 3,
+        backgroundColor: "background.default",
+      }}
+    >
       {project.columns!.map((column) =>
         column.tasks!.map((task) => {
           const isExpanded = expandedTaskId === task.id;
 
           return (
             
-            <Card key={task.id} sx={{ mb: 2 }}>
+            <Card key={task.id} sx={{ mb: 2, borderRadius: 2.5 }}>
               <CardContent>
                 <Typography variant="h6">{task.name}</Typography>
                 <Typography variant="body2">{task.description}</Typography>
@@ -187,7 +198,7 @@ const TaskTab = ({ project }: Props) => {
           );
         })
       )}
-    </>
+    </Box>
   );
 };
 

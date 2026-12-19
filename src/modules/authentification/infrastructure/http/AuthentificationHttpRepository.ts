@@ -64,14 +64,17 @@ export class AuthentificationHttpRepository implements AuthentificationRepositor
 		const response = await axios.post<AxiosResponse>(url_path, { new_password: password }, { headers: { "Content-Type": "application/json" } });
 		return response;
 	}
-	async getUser(token: string): Promise<UserModel> {
-		const response: AxiosResponse<UserModel> = await this.httpClient.get(this.userpath, {
-			headers: {
-				Authorization: `JWT ${token}`,
-			},
-		});
-		return response.data;
-	}
+async getUser(): Promise<UserModel> {
+  const response = await this.httpClient.get<UserModel>(this.userpath);
+  return response.data;
+}
+
+async patchUser(data: FormData): Promise<UserModel> {
+  const response = await this.httpClient.patch<UserModel>(this.userpath, data, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return response.data;
+}
 
 
 }

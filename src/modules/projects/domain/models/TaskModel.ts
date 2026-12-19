@@ -46,5 +46,6 @@ export type TaskModel = {
     duration?: number;       
     progress?: number;        
     parent?: number | null;   
+    dependencies?: number[];
     open?: boolean;           
 };

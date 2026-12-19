@@ -19,6 +19,7 @@ interface CardProps {
   tags: TagModel[];
   index: number;
   item: TaskModel;
+  now: number;
   handleOpenModalDetailTask: (task: TaskModel) => void;
 }
 
@@ -38,6 +39,7 @@ const getStatusColor = (status: string) => {
 const CardComponent: React.FC<CardProps> = ({
   index,
   item,
+  now,
   handleOpenModalDetailTask,
   tags,
 }) => {
@@ -45,16 +47,18 @@ const CardComponent: React.FC<CardProps> = ({
   const user = useSelector((state: RootState) => state.auth.user);
 
   const myTags = tags.filter((u) => item.tags?.includes(u.id!));
+  const timeLeft = item.end_date ? getTimeLeft(item.end_date) : null;
+  const isAssignedToMe = !!user?.id && !!item.assign?.includes(user.id);
 
-  const isAssigned = item.assign?.includes(user!.id) && item.active===true ;
-const canView =
-  isAssigned ||
-  project.in_charge?.id === user?.id && item.active === true ||
-  (item.active === false && item.assign?.includes(user!.id)) 
+  const isAssigned = item.assign?.includes(user!.id) && item.active === true;
+  const canView =
+    isAssigned ||
+    project.in_charge?.id === user?.id && item.active === true ||
+    (item.active === false && item.assign?.includes(user!.id))
 
   const handleClickTask = (task: TaskModel) => {
     if (canView) {
-    
+
       handleOpenModalDetailTask(task);
     }
   };
@@ -63,7 +67,7 @@ const canView =
     <Draggable
       draggableId={item.id!.toString()}
       index={index}
-      isDragDisabled={!isAssigned }
+      isDragDisabled={!isAssigned}
     >
       {(provided) => (
         <Card
@@ -73,12 +77,14 @@ const canView =
           {...provided.dragHandleProps}
           sx={{
             width: "100%",
-            marginBottom: "8px",
+            minHeight: 110,               // ← o 120–140px según prefieras
+            marginBottom: "8px",          // ya lo tienes, está bien
             boxShadow: 3,
             borderRadius: 2,
             position: "relative",
             cursor: canView ? "pointer" : "not-allowed",
             opacity: canView ? 1 : 0.6,
+            flexShrink: 0,                // ← evita que se encojan en flex
             "&:hover": {
               boxShadow: canView ? 6 : 3,
             },
@@ -133,24 +139,25 @@ const canView =
               {item.description}
             </Typography>
 
-            {item.end_date && (
+            {timeLeft && (
               <Typography
+                key={Math.floor(now / 60000)}
                 variant="caption"
                 sx={{ color: "text.disabled", mt: 1, display: "block" }}
               >
-                {getTimeLeft(item.end_date)}
+                {timeLeft}
               </Typography>
             )}
 
             <Box sx={{ mt: 1 }}>
               {/* Si está asignada a mí, mostrar solo eso y no mostrar nada de "Creada por..." */}
-              {item.assign?.includes(user?.id!) ? (
+              {isAssignedToMe ? (
                 <Box display="flex" alignItems="center" gap={1}>
                   <Typography variant="caption" sx={{ color: "text.disabled" }}>
                     Asignada para mí
                   </Typography>
                   <Avatar
-                    src={`http://127.0.0.1:8000${user?.photo}`}
+                    src={user?.photo}
                     alt={user?.first_name}
                     sx={{ width: 24, height: 24 }}
                   />

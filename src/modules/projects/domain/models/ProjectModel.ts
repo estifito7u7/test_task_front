@@ -8,7 +8,7 @@ export type ProjectModel = {
 	priority?: string;
 	in_charge_id?: number;
 	in_charge?: {
-		photo?: string
+		photo?: string 
 		id?: number;
 		email?: string;
 		first_name?: string;
@@ -20,7 +20,7 @@ permissionsInput?:PermissionsProjectModel[]
 	columns?: ColumnModel[];
 	active?: boolean;
 	assign?: number[];
-	photo?: File | null
+	photo?: string| null
 	date_created?: string
 	start_date?: string
 	end_date?: string

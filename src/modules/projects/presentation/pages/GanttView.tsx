@@ -2,13 +2,13 @@
 import React, { useEffect, useRef } from "react";
 import { gantt } from "dhtmlx-gantt";
 import "dhtmlx-gantt/codebase/dhtmlxgantt.css";
+import axios from "axios";
 import {
   Box,
   Paper,
   Stack,
   IconButton,
   Tooltip,
-  Typography,
   useTheme,
   alpha,
   Chip,
@@ -26,6 +26,8 @@ import { ColumnModel } from "@/modules/projects/domain/models/ColumnModel";
 import tasksService from "../../application/services/TasksService";
 import { useSelector } from "react-redux";
 import { RootState } from "@/main/store/store";
+import { notify } from "@/core/ui/components/NotifyToast";
+import { formatDateCR, formatShortDateCR, toDateOnlyCR } from "@/core/utils/dateTime";
 
 interface GanttViewProps {
   columns: ColumnModel[];
@@ -33,6 +35,53 @@ interface GanttViewProps {
   handleOpenModalDetailTask: (task: TaskModel) => void;
   onRefresh: () => void;
 }
+
+type GanttPriority = "high" | "medium" | "low";
+type GanttTaskId = string | number;
+
+interface GanttTooltipTask {
+  text?: string;
+  priority?: GanttPriority;
+  progress?: number;
+}
+
+interface GanttDragTask {
+  id: GanttTaskId;
+  start_date?: string | Date;
+  end_date?: string | Date;
+  progress?: number;
+}
+
+interface GanttParsedTask {
+  id?: GanttTaskId;
+  text: string;
+  start_date: Date;
+  duration: number;
+  progress: number;
+  priority: GanttPriority;
+  open: true;
+  parent?: TaskModel["parent"];
+  start_date_min?: Date;
+  end_date_max?: Date;
+}
+
+interface GanttLink {
+  id: string;
+  source: GanttTaskId;
+  target: GanttTaskId;
+  type: string;
+}
+
+interface GanttLinkEvent {
+  source: GanttTaskId;
+  target: GanttTaskId;
+}
+
+const normalizeStatus = (status?: string | null) =>
+  status?.toLowerCase().replace("-", "_");
+
+const isCompletedStatus = (status?: string | null) =>
+  normalizeStatus(status) === "completed";
 
 const GanttView: React.FC<GanttViewProps> = ({
   columns,
@@ -51,43 +100,105 @@ const GanttView: React.FC<GanttViewProps> = ({
     style.textContent = `
       .gantt_container {
         background: ${theme.palette.background.paper} !important;
-       
-        border-radius: 16px;
+        border-radius: 14px;
         overflow: hidden;
       }
       .gantt_grid_scale, .gantt_task_scale {
-        background: ${alpha(theme.palette.primary.main, 0.08)} !important;
-        backdrop-filter: blur(12px);
+        background: linear-gradient(
+          180deg,
+          ${alpha(theme.palette.primary.main, 0.16)} 0%,
+          ${alpha(theme.palette.primary.main, 0.08)} 100%
+        ) !important;
         color: ${theme.palette.text.primary} !important;
         font-weight: 600 !important;
-        font-size: 13px !important;
-        border-bottom: 1px solid ${theme.palette.divider} !important;
+        font-size: 12px !important;
+      }
+      .gantt_grid_head_cell,
+      .gantt_scale_cell,
+      .gantt_scale_line {
+        background: transparent !important;
+        color: ${theme.palette.text.primary} !important;
+      }
+      .gantt_grid_head_cell {
+        font-weight: 700 !important;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+        font-size: 11px !important;
+      }
+      .gantt_grid_head_cell:not(:last-child) {
+        border-right: 1px solid ${alpha(theme.palette.primary.main, 0.15)} !important;
+      }
+      .gantt_scale_cell {
+        font-weight: 600 !important;
+        border-right: 1px solid ${alpha(theme.palette.primary.main, 0.12)} !important;
+      }
+      .gantt_scale_line {
+        border-bottom: 1px solid ${alpha(theme.palette.primary.main, 0.12)} !important;
+      }
+      .gantt_layout_cell,
+      .gantt_grid,
+      .gantt_task {
+        background: ${theme.palette.background.paper} !important;
+        border: none !important;
+      }
+      .gantt_grid {
+        border-right: none !important;
+      }
+      .gantt_layout_x,
+      .gantt_layout_y,
+      .gantt_ver_scroll,
+      .gantt_hor_scroll {
+        border: none !important;
+      }
+      .gantt_grid_data .gantt_row,
+      .gantt_task_row {
+        border: none !important;
+        transition: background-color 0.2s ease !important;
       }
       .gantt_task_row, .gantt_row {
         background: transparent !important;
       }
+      .gantt_grid_data .gantt_row:nth-child(even),
+      .gantt_data_area .gantt_task_row:nth-child(even) {
+        background: ${alpha(theme.palette.primary.main, 0.022)} !important;
+      }
+      .gantt_task_row:hover,
+      .gantt_row:hover {
+        background: ${alpha(theme.palette.primary.main, 0.07)} !important;
+      }
+      .gantt_weekend {
+        background: ${alpha(theme.palette.secondary.main, theme.palette.mode === "dark" ? 0.16 : 0.06)} !important;
+      }
+      .gantt_grid_data .gantt_cell {
+        color: ${theme.palette.text.secondary} !important;
+        font-weight: 500 !important;
+      }
+      .gantt_grid_data .gantt_cell:first-child {
+        color: ${theme.palette.text.primary} !important;
+        font-weight: 600 !important;
+      }
       .gantt_task_line {
-        height: 36px !important;
+        height: 34px !important;
         border-radius: 12px !important;
         border: none !important;
-        box-shadow: 0 6px 20px ${alpha("#000", theme.palette.mode === "dark" ? 0.3 : 0.12)} !important;
+        box-shadow: 0 6px 18px ${alpha("#000", theme.palette.mode === "dark" ? 0.28 : 0.13)} !important;
         transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
       }
       .gantt_task_line:hover {
         transform: translateY(-2px);
-        box-shadow: 0 12px 32px ${alpha("#000", theme.palette.mode === "dark" ? 0.4 : 0.18)} !important;
+        box-shadow: 0 12px 30px ${alpha("#000", theme.palette.mode === "dark" ? 0.4 : 0.2)} !important;
       }
-      .high-priority .gantt_task_line { background: linear-gradient(135deg, #f44336, #d32f2f) !important; }
-      .medium-priority .gantt_task_line { background: linear-gradient(135deg, #ff9800, #f57c00) !important; }
-      .low-priority .gantt_task_line { background: linear-gradient(135deg, #4caf50, #388e3c) !important; }
+      .high-priority .gantt_task_line { background: linear-gradient(135deg, ${theme.palette.error.main}, ${alpha(theme.palette.error.main, 0.78)}) !important; }
+      .medium-priority .gantt_task_line { background: linear-gradient(135deg, ${theme.palette.warning.main}, ${alpha(theme.palette.warning.main, 0.78)}) !important; }
+      .low-priority .gantt_task_line { background: linear-gradient(135deg, ${theme.palette.success.main}, ${alpha(theme.palette.success.main, 0.78)}) !important; }
       .gantt_task_progress {
         border-radius: 12px !important;
-        background: rgba(255, 255, 255, 0.3) !important;
+        background: ${alpha("#FFFFFF", 0.35)} !important;
         backdrop-filter: blur(4px);
       }
       .gantt_today {
         background: ${theme.palette.primary.main} !important;
-        opacity: 0.3;
+        opacity: 0.45;
         width: 4px !important;
       }
       .gantt_task_content {
@@ -112,16 +223,36 @@ const GanttView: React.FC<GanttViewProps> = ({
         0%, 100% { opacity: 0.9; }
         50% { opacity: 1; }
       }
-      .high-priority .gantt_cell { color: #f44336 !important; }
-      .medium-priority .gantt_cell { color: #ff9800 !important; }
-      .low-priority .gantt_cell { color: #4caf50 !important; }
+      .high-priority .gantt_cell { color: ${theme.palette.error.main} !important; }
+      .medium-priority .gantt_cell { color: ${theme.palette.warning.main} !important; }
+      .low-priority .gantt_cell { color: ${theme.palette.success.main} !important; }
+      .gantt_link_control div, .gantt_task_link .gantt_line_wrapper div {
+        background-color: ${alpha(theme.palette.text.secondary, 0.75)} !important;
+      }
+      .gantt_ver_scroll::-webkit-scrollbar,
+      .gantt_hor_scroll::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+      .gantt_ver_scroll::-webkit-scrollbar-thumb,
+      .gantt_hor_scroll::-webkit-scrollbar-thumb {
+        background: ${alpha(theme.palette.primary.main, 0.32)};
+        border-radius: 12px;
+      }
     `;
     document.head.appendChild(style);
 
     // Tooltip premium
-    gantt.templates.tooltip_text = (start: Date, end: Date, task: any) => {
-      const priorityColor = task.priority === "high" ? "#f44336" :
-        task.priority === "medium" ? "#ff9800" : "#4caf50";
+    gantt.templates.tooltip_text = (
+      start: Date,
+      end: Date,
+      task: GanttTooltipTask,
+    ) => {
+      const priorityColor = task.priority === "high"
+        ? theme.palette.error.main
+        : task.priority === "medium"
+          ? theme.palette.warning.main
+          : theme.palette.success.main;
       return `
         <div style="padding:16px 20px; background:${theme.palette.background.paper};
                     color:${theme.palette.text.primary}; border-radius:16px;
@@ -129,8 +260,8 @@ const GanttView: React.FC<GanttViewProps> = ({
                     box-shadow:0 20px 40px ${alpha("#000", 0.25)}; font-family:${theme.typography.fontFamily};">
           <div style="font-weight:800; font-size:17px; color:${priorityColor};">${task.text}</div>
           <div style="margin:12px 0; font-size:14px; opacity:0.9;">
-            ${start.toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" })} →
-            ${end.toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" })}
+            ${formatShortDateCR(start)} →
+            ${formatShortDateCR(end)}
           </div>
           <div style="display:flex; align-items:center; gap:8px;">
             <span style="font-size:14px; color:${theme.palette.text.secondary};">Progreso:</span>
@@ -139,59 +270,217 @@ const GanttView: React.FC<GanttViewProps> = ({
         </div>
       `;
     };
-    gantt.templates.task_class = (_, __, task: any) => `${task.priority}-priority`;
-    gantt.templates.grid_row_class = (_, __, task: any) => `${task.priority}-priority`;
 
-    // Doble click
-    const dbl = gantt.attachEvent("onTaskDblClick", (id: any) => {
-      const ganttTask = gantt.getTask(id);
+    gantt.templates.task_class = (
+      _start: Date,
+      _end: Date,
+      task: GanttTooltipTask,
+    ) => `${task.priority}-priority`;
+    gantt.templates.grid_row_class = (
+      _start: Date,
+      _end: Date,
+      task: GanttTooltipTask,
+    ) => `${task.priority}-priority`;
+
+// Doble click
+    const dbl = gantt.attachEvent("onTaskDblClick", (id: GanttTaskId) => {
+      const ganttTask = gantt.getTask(id) as GanttDragTask;
       const found = columns.flatMap(c => c.tasks || []).find(t => t.id === ganttTask.id);
       if (found) handleOpenModalDetailTask(found);
       return false;
     });
 
-    // Drag con límites
+    // ==========================================
+    // CONTROL DEFINITIVO: SNAP A LÍMITES + NOTIFICACIÓN SOLO SI SE INTENTÓ VIOLAR
+    // ==========================================
+
     const drag = gantt.attachEvent("onAfterTaskDrag", async (id: string, mode: string) => {
-      const ganttTask = gantt.getTask(id);
+      const ganttTask = gantt.getTask(id) as GanttDragTask;
       let updatedTask: TaskModel | null = null;
+      const allTasks = columns.flatMap((col) => col.tasks || []);
+
       const projectStart = project.start_date ? new Date(project.start_date) : null;
       const projectEnd = project.end_date ? new Date(project.end_date) : null;
+
       setColumns(prev => prev.map(col => {
         if (!col.tasks) return col;
         const idx = col.tasks.findIndex(t => t.id === ganttTask.id);
         if (idx === -1) return col;
+
         const updated = { ...col.tasks[idx] };
+
         if (mode === "move" || mode === "resize") {
-          let newStart = new Date(ganttTask.start_date!);
-          let newEnd = gantt.calculateEndDate(newStart, ganttTask.duration, "day");
-          if (projectStart && newStart < projectStart) {
-            newStart = projectStart;
-            newEnd = gantt.calculateEndDate(newStart, ganttTask.duration, "day");
+          const draggedStart = new Date(ganttTask.start_date as string | Date);
+          const draggedEnd = new Date(ganttTask.end_date as string | Date);
+
+          let finalStart = draggedStart;
+          let finalEnd = draggedEnd;
+
+          let violatedStart = false;
+          let violatedEnd = false;
+
+          // Solo snap y notificación si se intentó retroceder el inicio más allá del límite
+          if (projectStart && draggedStart < projectStart) {
+            finalStart = projectStart;
+            violatedStart = true;
           }
-          if (projectEnd && newEnd > projectEnd) {
-            newEnd = projectEnd;
-            newStart = gantt.calculateEndDate(newEnd, -ganttTask.duration! + 1, "day");
+
+          // Solo snap y notificación si se intentó avanzar el final más allá del límite
+          if (projectEnd && draggedEnd > projectEnd) {
+            finalEnd = projectEnd;
+            violatedEnd = true;
           }
-          updated.start_date = newStart;
-          updated.end_date = newEnd;
+
+          // Notificación y efecto visual SOLO si se violó un límite real
+          if (violatedStart || violatedEnd) {
+            const taskElement = document.querySelector(`.gantt_task_row[task_id='${ganttTask.id}'] .gantt_task_content`);
+            if (taskElement) {
+              const originalBg = (taskElement as HTMLElement).style.background || '';
+              (taskElement as HTMLElement).style.background = 'rgba(244, 67, 54, 0.7)';
+              setTimeout(() => {
+                (taskElement as HTMLElement).style.background = originalBg;
+              }, 1800);
+            }
+
+            const action = violatedStart ? 'retroceder la fecha de inicio más allá del límite' : 'extender la fecha final más allá del fin del proyecto';
+            notify.error(
+              `Se ajustó automáticamente al límite del proyecto: no puedes ${action}.\n` +
+              `Inicio proyecto: ${project.start_date || 'No definido'}\n` +
+              `Fin proyecto: ${project.end_date || 'No definido'}`
+            );
+          }
+
+          // Guardar fechas en dia local CR para evitar desfase por UTC
+          updated.start_date = toDateOnlyCR(finalStart);
+          updated.end_date = toDateOnlyCR(finalEnd);
+
+          // Recalcular duración correctamente
+          const calcStart = new Date(updated.start_date);
+          const calcEnd = new Date(updated.end_date);
+          updated.duration = Math.max(1, Math.ceil((calcEnd.getTime() - calcStart.getTime()) / 86400000) + 1);
         }
+
         if (mode === "progress") {
-          updated.progress = Math.round(ganttTask.progress! * 100);
-          updated.status = updated.progress >= 100 ? "completed" : "in_progress";
+          const nextProgress = Math.round((ganttTask.progress ?? 0) * 100);
+          const blockers = (updated.dependencies || [])
+            .map((dependencyId) => allTasks.find((task) => task.id === dependencyId))
+            .filter((task): task is TaskModel => !!task && task.status !== "Completed");
+
+          if (nextProgress >= 100 && blockers.length > 0) {
+            const blockerNames = blockers
+              .map((task) => task.name || `#${task.id}`)
+              .join(", ");
+            notify.error(`No puedes completar esta tarea. Dependencias pendientes: ${blockerNames}`);
+            updated.progress = 99;
+            updated.status = "In_Progress";
+          } else {
+            updated.progress = nextProgress;
+            updated.status = updated.progress >= 100 ? "Completed" : "In_Progress";
+          }
         }
+
         updatedTask = updated;
         const newTasks = [...col.tasks];
         newTasks[idx] = updated;
         return { ...col, tasks: newTasks };
       }));
+
       if (updatedTask) {
         try {
           await tasksService.putTask(updatedTask);
           onRefresh();
         } catch (err) {
           console.error(err);
+          if (axios.isAxiosError(err)) {
+            const backendError = err.response?.data?.error || err.response?.data?.status || err.response?.data?.dependencies;
+            if (backendError) {
+              notify.error(Array.isArray(backendError) ? backendError.join(", ") : String(backendError));
+            }
+          }
           onRefresh();
         }
+      }
+    });
+
+    const linkAdd = gantt.attachEvent("onAfterLinkAdd", async (_id: string | number, link: GanttLinkEvent) => {
+      const sourceId = Number(link.source);
+      const targetId = Number(link.target);
+
+      if (Number.isNaN(sourceId) || Number.isNaN(targetId) || sourceId === targetId) {
+        notify.error("Relación inválida entre tareas.");
+        onRefresh();
+        return;
+      }
+
+      const targetTask = columns.flatMap(c => c.tasks || []).find(t => t.id === targetId);
+      if (!targetTask) {
+        onRefresh();
+        return;
+      }
+
+      const currentDependencies = targetTask.dependencies || [];
+      if (currentDependencies.includes(sourceId)) return;
+
+      const updatedTask: TaskModel = {
+        ...targetTask,
+        dependencies: [...currentDependencies, sourceId],
+      };
+
+      setColumns(prev => prev.map(col => ({
+        ...col,
+        tasks: (col.tasks || []).map(task =>
+          task.id === targetId ? { ...task, dependencies: updatedTask.dependencies } : task
+        ),
+      })));
+
+      try {
+        await tasksService.putTask(updatedTask);
+        onRefresh();
+      } catch (err) {
+        console.error(err);
+        notify.error("No se pudo crear la dependencia.");
+        onRefresh();
+      }
+    });
+
+    const linkDelete = gantt.attachEvent("onAfterLinkDelete", async (_id: string | number, link: GanttLinkEvent) => {
+      const sourceId = Number(link.source);
+      const targetId = Number(link.target);
+
+      if (Number.isNaN(sourceId) || Number.isNaN(targetId)) {
+        onRefresh();
+        return;
+      }
+
+      const targetTask = columns.flatMap(c => c.tasks || []).find(t => t.id === targetId);
+      if (!targetTask) {
+        onRefresh();
+        return;
+      }
+
+      const currentDependencies = targetTask.dependencies || [];
+      const nextDependencies = currentDependencies.filter(depId => depId !== sourceId);
+      if (nextDependencies.length === currentDependencies.length) return;
+
+      const updatedTask: TaskModel = {
+        ...targetTask,
+        dependencies: nextDependencies,
+      };
+
+      setColumns(prev => prev.map(col => ({
+        ...col,
+        tasks: (col.tasks || []).map(task =>
+          task.id === targetId ? { ...task, dependencies: nextDependencies } : task
+        ),
+      })));
+
+      try {
+        await tasksService.putTask(updatedTask);
+        onRefresh();
+      } catch (err) {
+        console.error(err);
+        notify.error("No se pudo eliminar la dependencia.");
+        onRefresh();
       }
     });
 
@@ -199,6 +488,8 @@ const GanttView: React.FC<GanttViewProps> = ({
       document.head.removeChild(style);
       gantt.detachEvent(dbl);
       gantt.detachEvent(drag);
+      gantt.detachEvent(linkAdd);
+      gantt.detachEvent(linkDelete);
     };
   }, [theme, columns, setColumns, handleOpenModalDetailTask, onRefresh, project]);
 
@@ -270,6 +561,8 @@ const GanttView: React.FC<GanttViewProps> = ({
     gantt.config.round_dnd_dates = false;
     gantt.config.fit_tasks = true;
     gantt.config.show_errors = true;
+    gantt.config.drag_links = true;
+    gantt.config.show_links = true;
     gantt.config.autosize = "y";
     gantt.config.keyboard_navigation = true;
 
@@ -278,16 +571,25 @@ const GanttView: React.FC<GanttViewProps> = ({
       { name: "start_date", label: "Inicio", align: "center", width: 100 },
       { name: "end_date", label: "Fin", align: "center", width: 100 },
       { name: "duration", label: "Duración", align: "center", width: 80 },
-      { name: "progress", label: "Progreso", align: "center", width: 80, template: function(obj) { return Math.round(obj.progress! * 100) + "%"; } },
-      { name: "priority", label: "Prioridad", align: "center", width: 100, template: function(obj) {
-        const priorities = { high: "Alta", medium: "Media", low: "Baja" };
-        return priorities[obj.priority] || obj.priority;
-      } }
+      {
+        name: "progress",
+        label: "Progreso",
+        align: "center",
+        width: 80,
+        template: function (obj: { progress?: number }) {
+          return `${Math.round((obj.progress ?? 0) * 100)}%`;
+        },
+      },
+      {
+        name: "priority", label: "Prioridad", align: "center", width: 100, template: function (obj: { priority?: GanttPriority }) {
+          const priorities = { high: "Alta", medium: "Media", low: "Baja" };
+          return priorities[obj.priority ?? "low"] || obj.priority;
+        }
+      }
     ];
 
     gantt.init(ganttRef.current);
 
-    // Inicializar la extensión de zoom con niveles personalizados
     gantt.ext.zoom.init({
       levels: [
         {
@@ -338,100 +640,56 @@ const GanttView: React.FC<GanttViewProps> = ({
       ],
     });
 
-    // Establecer vista inicial
     gantt.ext.zoom.setLevel("week");
-
-    const renderLines = () => {
-      // Limpiar anteriores
-      ["project-deadline-line", "today-line"].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.remove();
-      });
-
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const todayX = gantt.posFromDate(today);
-
-      // Línea de hoy
-      if (todayX > 0 && todayX < (ganttRef.current?.offsetWidth || 0)) {
-        const todayLine = document.createElement("div");
-        todayLine.id = "today-line";
-        todayLine.style.cssText = `
-          position: absolute;
-          top: 0; left: ${todayX}px;
-          width: 3px; height: 100%;
-          background: ${theme.palette.primary.main};
-          opacity: 0.4;
-          z-index: 9;
-          pointer-events: none;
-        `;
-        ganttRef.current.appendChild(todayLine);
-      }
-
-      // Línea de deadline
-      if (project.end_date) {
-        const deadline = new Date(project.end_date);
-        const x = gantt.posFromDate(deadline);
-        if (x > -200 && x < (ganttRef.current?.offsetWidth || 0) + 200) {
-          const container = document.createElement("div");
-          container.id = "project-deadline-line";
-          container.style.cssText = "position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:11;";
-          container.innerHTML = `
-            <div style="position:absolute;top:0;left:${x}px;width:5px;height:100%;background:${theme.palette.error.main};border-radius:3px;"></div>
-            <div class="deadline-label" style="position:absolute;top:80px;left:${x + 12}px;">
-              ENTREGA FINAL
-              <div style="font-size:11px;opacity:0.9;margin-top:4px;font-weight:500;">
-                ${deadline.toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "long" })}
-              </div>
-            </div>
-          `;
-          ganttRef.current.appendChild(container);
-        }
-      }
-    };
-
-    renderLines();
-
-    const ids = [
-      (gantt as any).attachEvent("onGanttRender", renderLines),
-      (gantt as any).attachEvent("onAfterZoom", renderLines),
-      (gantt as any).attachEvent("onDataRender", renderLines),
-    ];
-
-    return () => {
-      ids.forEach(id => (gantt as any).detachEvent(id));
-      gantt.clearAll();
-    };
   }, [project.end_date, theme]);
 
   // ==================== DATOS ====================
   useEffect(() => {
     const projectStart = project.start_date ? new Date(project.start_date) : null;
     const projectEnd = project.end_date ? new Date(project.end_date) : null;
-    const data = columns.flatMap(col =>
-      (col.tasks || []).map(t => {
-        if (!t.start_date || !t.end_date) return null;
-        const start = new Date(t.start_date);
-        const end = new Date(t.end_date);
-        const duration = Math.max(1, Math.round((end.getTime() - start.getTime()) / 86400000));
-        const task: any = {
-          id: t.id,
-          text: t.name || "Tarea sin nombre",
+
+    const data: GanttParsedTask[] = columns.flatMap((col) =>
+      (col.tasks || []).flatMap((task) => {
+        if (!task.start_date || !task.end_date) return [];
+
+        const start = new Date(task.start_date);
+        const end = new Date(task.end_date);
+        const duration = Math.max(
+          1,
+          Math.ceil((end.getTime() - start.getTime()) / 86400000) + 1,
+        );
+
+        const parsedTask: GanttParsedTask = {
+          id: task.id,
+          text: task.name || "Tarea sin nombre",
           start_date: start,
           duration,
-          end_date: end,
-          progress: t.status === "completed" ? 1 : (t.progress ?? 0) / 100,
-          priority: (t.priority?.toLowerCase() || "low") as "high" | "medium" | "low",
+          progress: isCompletedStatus(task.status) ? 1 : (task.progress ?? 0) / 100,
+          priority: (task.priority?.toLowerCase() || "low") as GanttPriority,
           open: true,
-          parent: t.parent,
+          parent: task.parent,
         };
-        if (projectStart) task.start_date_min = projectStart;
-        if (projectEnd) task.end_date_max = projectEnd;
-        return task;
-      }).filter(Boolean)
+
+        if (projectStart) parsedTask.start_date_min = projectStart;
+        if (projectEnd) parsedTask.end_date_max = projectEnd;
+
+        return [parsedTask];
+      }),
     );
+
+    const links = columns.flatMap((col) =>
+      (col.tasks || []).flatMap((task) =>
+        (task.dependencies || []).map((dependencyId) => ({
+          id: `${dependencyId}-${task.id}`,
+          source: dependencyId,
+          target: task.id!,
+          type: "0",
+        })),
+      ),
+    ) as GanttLink[];
+
     gantt.clearAll();
-    gantt.parse({ data });
+    gantt.parse({ data, links });
   }, [columns, project, theme]);
 
   // ==================== CAMBIO DE ESCALA ====================
@@ -447,24 +705,12 @@ const GanttView: React.FC<GanttViewProps> = ({
   return (
     <Box sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
       {/* Toolbar Premium */}
-      <Paper
-       sx={{
-          borderRadius: 3,
-          mb: 4,
-          p: 1,
-         
-        }}
-      >
+      <Paper sx={{ borderRadius: 3, mb: 4, p: 1 }}>
         <Stack direction="row" justifyContent="space-between" alignItems="center">
           <Stack direction="row" alignItems="center" spacing={3}>
-        
             {project.end_date && (
               <Chip
-                label={`Entrega: ${new Date(project.end_date).toLocaleDateString("es-ES", {
-                  day: "numeric",
-                  month: "long",
-                  year: "numeric",
-                })}`}
+                label={`Entrega: ${formatDateCR(project.end_date)}`}
                 color="error"
                 variant="filled"
                 size="small"
@@ -516,15 +762,16 @@ const GanttView: React.FC<GanttViewProps> = ({
           </Stack>
         </Stack>
       </Paper>
+
       {/* Gantt */}
       <Paper
-        elevation={12}
+        elevation={1}
         sx={{
           flex: 1,
           borderRadius: 3,
           overflow: "hidden",
-          bgcolor: `${theme.palette.background.default}`,
-          border: `1px solid ${alpha(theme.palette.divider, 0.08)}`,
+          border: `1px solid ${alpha(theme.palette.primary.main, 0.12)}`,
+          background: "background.paper",
         }}
       >
         <div ref={ganttRef} style={{ width: "100%", height: "100%" }} />

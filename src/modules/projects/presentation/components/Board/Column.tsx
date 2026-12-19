@@ -28,6 +28,7 @@ interface ColumnProps {
   columns: ColumnModel[];
   column: ColumnModel;
   index: number;
+  now: number;
   tags: TagModel[];
   isDropDisabled: boolean;
   handleDeleteColumn: (column: ColumnModel) => void;
@@ -45,6 +46,7 @@ const Column: React.FC<ColumnProps> = ({
   columns,
   column,
   index,
+  now,
   tags,
   isDropDisabled,
   handleDeleteColumn,
@@ -99,6 +101,7 @@ const Column: React.FC<ColumnProps> = ({
         boxShadow: "rgba(0, 0, 0, 0.09) 0px 3px 12px",
         flex: 1,
         minWidth: 200,
+        minHeight: 0,
         padding: 2,
         gap: 2,
         borderRadius: 3,
@@ -171,35 +174,76 @@ const Column: React.FC<ColumnProps> = ({
       <Divider sx={{ borderBottomWidth: 2 }} />
 
       {/* Droppable */}
-      <Droppable
-        droppableId={column.id!.toString()}
-        isDropDisabled={isDropDisabled}
-      >
-        {(provided, snapshot) => (
-          <Box
-            ref={provided.innerRef}
-            {...provided.droppableProps}
-            sx={{
-              minHeight: "100px",
-              display: "flex",
-              flexDirection: "column",
-              gap: 1,
-              opacity: snapshot.isDraggingOver && isDropDisabled ? 0.4 : 1,
-            }}
-          >
-            {column.tasks?.map((task, idx) => (
-              <CardComponent
-                key={task.id}
-                index={idx}
-                item={task}
-                handleOpenModalDetailTask={handleOpenModalDetailTask}
-                tags={tags}
-              />
-            ))}
-            {provided.placeholder}
-          </Box>
-        )}
-      </Droppable>
+<Droppable droppableId={column.id!.toString()} isDropDisabled={isDropDisabled}>
+  {(provided, snapshot) => (
+    <Box
+      ref={provided.innerRef}
+      {...provided.droppableProps}
+      className="column-droppable"  // ← CLASE OBLIGATORIA para detectar columna con scroll
+      onWheel={(e: React.WheelEvent<HTMLDivElement>) => {
+  const el = e.currentTarget;
+
+  // Solo nos interesa el scroll vertical de la rueda
+  if (Math.abs(e.deltaY) < Math.abs(e.deltaX)) return; // rueda lateral → lo dejamos pasar
+
+  // Si ya estamos en el límite → permitimos que suba al padre (board)
+  const isAtTop    = el.scrollTop <= 0;
+  const isAtBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 1;
+
+  if ((e.deltaY > 0 && isAtBottom) || (e.deltaY < 0 && isAtTop)) {
+    return; // ← propagar al board
+  }
+
+  // Consumimos el evento → solo scroll vertical en columna
+  e.stopPropagation();
+  // e.preventDefault();   ← descomenta si sigues teniendo problemas en macOS/trackpad
+}}
+      sx={{
+        flexGrow: 1,
+        minHeight: 80,
+        overflowY: "auto",
+        WebkitOverflowScrolling: "touch",
+        scrollbarWidth: "none",
+        msOverflowStyle: "none",
+        "&::-webkit-scrollbar": {
+          width: "0px",
+          background: "transparent",
+        },
+        "&:hover": {
+          "&::-webkit-scrollbar": {
+            width: "6px",
+          },
+        },
+        "&::-webkit-scrollbar-thumb": {
+          background: "rgba(100, 100, 100, 0.4)",
+          borderRadius: "4px",
+          "&:hover": {
+            background: "rgba(100, 100, 100, 0.7)",
+          },
+        },
+        "&::-webkit-scrollbar-track": {
+          background: "transparent",
+        },
+        display: "flex",
+        flexDirection: "column",
+        opacity: snapshot.isDraggingOver ? 0.7 : 1,
+        transition: "opacity 0.2s ease",
+      }}
+    >
+      {column.tasks?.map((task, idx) => (
+        <CardComponent
+          key={task.id}
+          index={idx}
+          now={now}
+          item={task}
+          handleOpenModalDetailTask={handleOpenModalDetailTask}
+          tags={tags}
+        />
+      ))}
+      {provided.placeholder}
+    </Box>
+  )}
+</Droppable>
 
       {/* Menu Popover */}
       <Popover

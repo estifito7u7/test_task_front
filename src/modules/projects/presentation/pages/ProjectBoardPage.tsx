@@ -37,6 +37,8 @@ import 'react-big-calendar/lib/css/react-big-calendar.css';
 import {  useTheme } from '@mui/material';
 import GanttView from './GanttView';
 import CalendarPage from './CalendarPage';
+import Http from '@/core/api/Http';
+import { useWebSocket } from '@/core/websocket';
 
 
 
@@ -89,6 +91,10 @@ const ProjectBoard: React.FC = () => {
     modal_move_task_project: false,
   });
 
+  useEffect(() => {
+console.log(token)
+  }, [token]);
+
   // Estado para pestañas
   const [tabValue, setTabValue] = useState(0);
   const handleTabChange = (event: React.SyntheticEvent, newValue: number) => {
@@ -111,44 +117,109 @@ const ProjectBoard: React.FC = () => {
     dispatch(updateColumns(prj!.columns));
   };
 
-  const handleDragEnd = async (result: DropResult) => {
-    const { source, destination } = result;
+const handleDragEnd = async ({ source, destination }: DropResult): Promise<void> => {
+  // 1. Validaciones básicas
+  if (!destination) return;
 
-    if (!destination || (source.droppableId === destination.droppableId && source.index === destination.index))
+  const isSamePosition =
+    source.droppableId === destination.droppableId &&
+    source.index === destination.index;
+
+  if (isSamePosition) return;
+
+  // 2. Guardar estado previo (rollback)
+  const previousColumns = structuredClone(columns);
+
+  // 3. Encontrar columnas
+  const sourceColumnIndex = columns.findIndex(
+    col => col.id?.toString() === source.droppableId
+  );
+
+  const destinationColumnIndex = columns.findIndex(
+    col => col.id?.toString() === destination.droppableId
+  );
+
+  if (sourceColumnIndex === -1 || destinationColumnIndex === -1) return;
+
+  const sourceColumn = columns[sourceColumnIndex];
+  const destinationColumn = columns[destinationColumnIndex];
+  const allTasks = columns.flatMap((col) => col.tasks || []);
+  const completedColumn = columns[columns.length - 1];
+
+  if (!sourceColumn.tasks) return;
+
+  // 4. Crear copias seguras
+  const newSourceTasks = [...sourceColumn.tasks];
+  const newDestinationTasks =
+    sourceColumnIndex === destinationColumnIndex
+      ? newSourceTasks
+      : [...(destinationColumn.tasks ?? [])];
+
+  // 5. Mover tarea
+  const [movedTask] = newSourceTasks.splice(source.index, 1);
+
+  if (!movedTask) return;
+
+  const movingToCompleted = destination.droppableId === completedColumn?.id?.toString();
+  if (movingToCompleted) {
+    const blockers = (movedTask.dependencies || [])
+      .map((dependencyId) => allTasks.find((task) => task.id === dependencyId))
+      .filter((task): task is TaskModel => !!task && task.status !== "Completed");
+
+    if (blockers.length > 0) {
+      const blockerNames = blockers
+        .map((task) => task.name || `#${task.id}`)
+        .join(", ");
+      notify.error(`No puedes completar esta tarea. Dependencias pendientes: ${blockerNames}`);
       return;
+    }
+  }
 
-    const sourceCol = columns.find(c => c.id!.toString() === source.droppableId);
-    const destCol = columns.find(c => c.id!.toString() === destination.droppableId);
-    if (!sourceCol || !destCol) return;
+  newDestinationTasks.splice(destination.index, 0, movedTask);
 
-    const srcTasks = [...sourceCol.tasks!];
-    const dstTasks = sourceCol === destCol ? srcTasks : [...destCol.tasks!];
-    const [moved] = srcTasks.splice(source.index, 1);
-    dstTasks.splice(destination.index, 0, moved);
+  // 6. Crear nuevo estado inmutable
+  const newColumns = columns.map((col, index) => {
+    if (index === sourceColumnIndex)
+      return { ...col, tasks: newSourceTasks };
 
-    const updatedCols = columns.map(col => {
-      if (col.id === sourceCol.id) return { ...col, tasks: srcTasks };
-      if (col.id === destCol.id) return { ...col, tasks: dstTasks };
-      return col;
-    });
+    if (index === destinationColumnIndex)
+      return { ...col, tasks: newDestinationTasks };
 
-    const prev = [...columns];
-    setColumns(updatedCols);
-    dispatch(updateColumns(updatedCols));
+    return col;
+  });
 
-    try {
-      await axios.patch(`http://127.0.0.1:8000/api/tasks/${moved.id}/move/`, {
+  // 7. Optimistic update
+  setColumns(newColumns);
+  dispatch(updateColumns(newColumns));
+
+  try {
+    // 8. Persistir en backend
+    await Http.patch(
+      `/api/tasks/${movedTask.id}/move/`,
+      {
         column: Number(destination.droppableId),
         position: destination.index + 1,
-      });
-      await refreshData();
-    } catch (err) {
-      setColumns(prev);
-      dispatch(updateColumns(prev));
-      notify.error("Error moviendo tarea");
-    }
-  };
+      }
+    );
 
+    // 9. Sync con servidor
+    await refreshData();
+
+  } catch (error) {
+
+    console.error("Move task error:", error);
+
+    // 10. Rollback seguro
+    setColumns(previousColumns);
+    dispatch(updateColumns(previousColumns));
+
+    if (axios.isAxiosError(error) && typeof error.response?.data?.error === "string") {
+      notify.error(error.response.data.error);
+      return;
+    }
+    notify.error("No se pudo mover la tarea");
+  }
+};
 
 
 
@@ -223,114 +294,54 @@ const ProjectBoard: React.FC = () => {
 
 
 
+useWebSocket(
+  "/ws/notifications/",
+  token,
+  (data) => {
+    console.log("📡 Mensaje recibido:", data);
 
+    switch (data.type) {
+      case "connected":
+        console.log("🔗 Conectado al canal de notificaciones");
+        break;
 
-useEffect(() => {
-  if (!token) {
-    console.error("❌ No hay token para conectar WebSocket");
-    return;
-  }
+      case "project_reload":
+        console.log("🔄 Recargando lista de proyectos");
+        refreshData();
+        break;
 
-  const socket = new WebSocket(`ws://localhost:8000/ws/notifications/?token=${token}`);
-  socketRef.current = socket;
-
-  socket.onopen = () => {
-    console.log("✅ WebSocket conectado");
-  };
-
-  socket.onmessage = (event) => {
-    try {
-      const data = JSON.parse(event.data);
-      console.log("📡 Mensaje recibido:", data);
-
-      switch (data.type) {
-        case "connected":
-          console.log("🔗 Conectado al canal de notificaciones");
-          break;
-
-        case "project_reload":
-          console.log("🔄 Recargando lista de proyectos");
-          refreshData();  // 👈 Aquí haces la acción que refresca la lista de proyectos
-          break;
-
-        default:
-          console.warn("⚠️ Tipo no manejado:", data.type);
-      }
-    } catch (error) {
-      console.error("❌ Error al procesar mensaje WebSocket:", error);
+      default:
+        console.warn("⚠️ Tipo no manejado:", data.type);
     }
-  };
-
-  socket.onerror = (err) => {
-    console.error("❌ Error en WebSocket:", err);
-  };
-
-  socket.onclose = () => {
-    console.log("🔌 WebSocket cerrado");
-  };
-
-  // Cleanup al desmontar el componente
-  return () => {
-    socket.close();
-  };
-}, [token]); 
-
-
-
-
-   useEffect(() => {
-    if (!project.id) return;
- if (!token) {
-    console.error("❌ No hay token para conectar WebSocket");
-    return;
   }
-    const socket = new WebSocket(`ws://localhost:8000/ws/projects/${project.id}/?token=${token}`);
-    socketRef.current = socket;
+);
 
-    socket.onopen = () => {
-      console.log("✅ WebSocket conectado");
-    };
 
-    socket.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        console.log("📡 Mensaje recibido:", data);
+useWebSocket(
+  project?.id ? `/ws/projects/${project.id}/` : null,
+  token,
+  (data) => {
+    console.log("📡 Mensaje recibido:", data);
 
-        switch (data.type) {
-          case "connected":
-            console.log("🔗 Conectado al canal del proyecto", data.project);
-            break;
+    switch (data.type) {
+      case "connected":
+        console.log("🔗 Conectado al canal del proyecto", data.project);
+        break;
 
-          case "task_updated":
-          case "task_moved":
-          case "task_deleted":
-          case "task_duplicated":
-          case "project_reload": // ✅ Cambio en columnas
-            console.log("🔄 Recargando datos del proyecto por:", data.type);
-            refreshData(); // 👈 Aquí recargas columnas, tareas, etc.
-            break;
+      case "task_updated":
+      case "task_moved":
+      case "task_deleted":
+      case "task_duplicated":
+      case "project_reload":
+        console.log("🔄 Recargando datos del proyecto por:", data.type);
+        refreshData();
+        break;
 
-          default:
-            console.warn("⚠️ Tipo no manejado:", data.type);
-        }
-      } catch (error) {
-        console.error("❌ Error al procesar mensaje WebSocket:", error);
-      }
-    };
-
-    socket.onerror = (err) => {
-      console.error("❌ Error en WebSocket:", err);
-    };
-
-    socket.onclose = () => {
-      console.log("🔌 WebSocket cerrado");
-    };
-
-    // Cleanup al desmontar
-    return () => {
-      socket.close();
-    };
-  }, [project.id]);
+      default:
+        console.warn("⚠️ Tipo no manejado:", data.type);
+    }
+  }
+);
 
 
   useEffect(() => {
@@ -443,7 +454,7 @@ useEffect(() => {
 
   {/* Kanban Tab */}
   <TabPanel value={tabValue} index={0} >
-    <Box sx={{ flex: 1 , height:"78vh" }}>
+    <Box sx={{ flex: 1 , height:"78vh" , overflowX:"auto" }}>
       <Board
         columns={columns}
         tags={tags}

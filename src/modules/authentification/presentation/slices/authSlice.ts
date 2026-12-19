@@ -5,11 +5,13 @@ import { UserModel } from '../../domain/models/UserModel';
 interface AuthState {
   access: string | null;
   user: UserModel | null;
+  isAuthChecked: boolean;
 }
 
 const initialState: AuthState = {
   access: null,
   user: null,
+  isAuthChecked: false,
 };
 
 const authSlice = createSlice({
@@ -22,16 +24,24 @@ const authSlice = createSlice({
     ) => {
       state.access = action.payload.access;
       state.user = action.payload.user;
+      state.isAuthChecked = true;
     },
     refreshAccessToken: (state, action: PayloadAction<string>) => {
       state.access = action.payload;
     },
+    setAuthChecked: (state, action: PayloadAction<boolean>) => {
+      state.isAuthChecked = action.payload;
+    },
+    setUser: (state, action: PayloadAction<UserModel>) => {
+      state.user = action.payload;
+    },
     logOut: (state) => {
       state.access = null;
       state.user = null;
+      state.isAuthChecked = true;
     },
   },
 });
 
-export const { setCredentials, refreshAccessToken, logOut } = authSlice.actions;
+export const { setCredentials, refreshAccessToken, setAuthChecked, setUser, logOut } = authSlice.actions;
 export default authSlice.reducer;

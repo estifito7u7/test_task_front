@@ -1,4 +1,4 @@
-import { ElementType, ReactNode } from "react";
+import { ElementType, JSX, ReactNode } from "react";
 
 export type elementProps = {
 	children: ReactNode;

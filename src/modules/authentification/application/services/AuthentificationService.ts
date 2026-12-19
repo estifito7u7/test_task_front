@@ -60,8 +60,12 @@ class AuthentificationService {
 		return result;
 	}
 
-	async getUser(token: string): Promise<UserModel> {
-		const result = await this.getUserCase.execute(token);
+	async getUser(): Promise<UserModel> {
+		const result = await this.getUserCase.execute();
+		return result;
+	}
+	async patchUser(data: FormData): Promise<UserModel> {
+		const result = await this.authentificationHttpRepository.patchUser(data);
 		return result;
 	}
 	async postActivateUser(code: string, email: string): Promise<AxiosResponse> {

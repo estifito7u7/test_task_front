@@ -64,10 +64,39 @@ export default defineConfig({
 			{ find: "@modules", replacement: "../app/src/modules" },
 		],
 	},
-	server: {
-		port: 3000,
-		host: "0.0.0.0",
-	},
+
+
+server: {
+    port: 3000,
+    host: '0.0.0.0',  // permite acceso desde red local si lo necesitas
+    proxy: {
+      // Todas las peticiones que empiecen con /api van al backend
+      '/api': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        secure: false,
+        // Rewrite: quita el prefijo /api del path si tu backend espera rutas sin /api
+        // Si tu backend tiene /api/login, déjalo como está o quítalo
+        rewrite: (path) => path.replace(/^\/api/, '')   // ← CAMBIO recomendado
+      },
+
+      // Para rutas específicas como /auth/refresh (opcional, pero útil)
+      '/auth': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        secure: false,
+        rewrite: (path) => path.replace(/^\/auth/, '/auth')  // o quítalo si no es necesario
+      },
+
+      // Opcional: si tienes WebSocket en /ws/
+      '/ws': {
+        target: 'ws://localhost:8000',
+        ws: true,               // ← importante para WebSocket
+        changeOrigin: true,
+        secure: false,
+      }
+    }
+  },
 	build: {
 		outDir: "dist",
 

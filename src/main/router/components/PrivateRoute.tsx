@@ -1,41 +1,21 @@
-
-import React from "react";
 import { Navigate } from "react-router-dom";
-import { useSelector, useDispatch } from "react-redux";
+import { useSelector } from "react-redux";
 import { RootState } from "@/main/store/store";
-import { logOut } from "@/modules/authentification/presentation/slices/authSlice";
-import { jwtDecode } from "jwt-decode"; 
-
-interface JwtPayload { exp: number; }
+import AppLoading from "@/core/ui/components/AppLoading";
 
 interface PrivateRouteProps {
   children: React.ReactNode;
 }
 
-export const PrivateRoute: React.FC<PrivateRouteProps> = ({ children }) => {
-  const dispatch = useDispatch();
-  const user = useSelector((state: RootState) => state.auth.user);
-  const access = useSelector((state: RootState) => state.auth.access);
+export const PrivateRoute = ({ children }: PrivateRouteProps) => {
+  const { user, isAuthChecked } = useSelector((state: RootState) => state.auth);
 
-  if (!user || !access) {
-    dispatch(logOut());
-    localStorage.removeItem("access");
-    localStorage.removeItem("user");
-    return <Navigate to="/" replace />;
+  if (!isAuthChecked) {
+    return <AppLoading />;
   }
 
-  try {
-    const decoded = jwtDecode<JwtPayload>(access); // Usar jwtDecode
-    if (decoded.exp < Date.now() / 1000) {
-      dispatch(logOut());
-      localStorage.removeItem("access");
-      localStorage.removeItem("user");
-      return <Navigate to="/" replace />;
-    }
-  } catch {
-    dispatch(logOut());
-    localStorage.removeItem("access");
-    localStorage.removeItem("user");
+  // Si no hay usuario → no está autenticado
+  if (!user) {
     return <Navigate to="/" replace />;
   }
 

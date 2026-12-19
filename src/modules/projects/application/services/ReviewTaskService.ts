@@ -57,6 +57,11 @@ class ReviewTaskService {
         return result;
     }
 
+      async downloadReviewReportPdf(project_id: number): Promise<Blob> {
+        const result = await this.reviewTasksHttpRepository.downloadReviewReportPdf(project_id);
+        return result;
+    }
+
      async  postReviewHistoryTask(id: number , data:ReviewHistoryModel): Promise<ReviewHistoryModel> {
         const result = await this.postReviewTasksHistoryCase.execute(id , data);
         return result;

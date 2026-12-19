@@ -174,17 +174,6 @@ const EvidenceForm = ({ onRefresh, onClose, task, evidence }: Props) => {
   }, [evidence, formik.values.is_files]);
 
   return (
-    // <Paper
-    //   elevation={4}
-    //   sx={{
-    //     p: 2,
-    //     borderRadius: 3,
-    //     width: "100%",
-    //     maxWidth: "100%",
-    //     mx: "auto",
-        
-    //   }}
-    // >
       <form onSubmit={formik.handleSubmit}>
         <Typography
           variant="h5"
@@ -350,7 +339,7 @@ const EvidenceForm = ({ onRefresh, onClose, task, evidence }: Props) => {
           {isEmptyObject(evidence) ? "Agregar Evidencia" : "Guardar Cambios"}
         </Button>
       </form>
-    // </Paper>
+   
   );
 };
 

@@ -12,7 +12,8 @@ export interface AuthentificationRepository {
 	postResendCode(email:string): Promise<AxiosResponse>;
 	postGoogleLogin(token:string): Promise<AxiosResponse>;
 	postLogout(): Promise<AxiosResponse>;
-	getUser(token:string): Promise<UserModel>;
+	getUser(): Promise<UserModel>;
+	patchUser(data: FormData): Promise<UserModel>;
 	postPasswordReset(email:string): Promise<AxiosResponse>;
 	postPasswordResetConfirm(url:string,token:string ,id:string, password:string): Promise<AxiosResponse>;
 }

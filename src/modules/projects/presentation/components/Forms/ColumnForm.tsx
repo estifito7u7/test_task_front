@@ -65,82 +65,79 @@ const ColumnForm = ({ handleRefreshData, handleCloseAddColumn }: Props) => {
   }, [project]);
 
   return (
-   
-      <Paper
-        elevation={4}
-        sx={{
-          p: 3,
-         
-          width: "100%",
-          maxWidth: 400,
-          bgcolor: "background.paper",
-          boxShadow: (theme) =>
-            theme.palette.mode === "dark"
-              ? "0px 0px 15px rgba(255,255,255,0.1)"
-              : "0px 0px 12px rgba(0,0,0,0.1)",
-        }}
-      >
-        <Box display="flex" alignItems="center" justifyContent="center" mb={2}>
-          <AddCircleOutlineIcon color="primary" sx={{ fontSize: 30, mr: 1 }} />
-          <Typography variant="h5"  fontWeight={600}  color="primary">
-            Nueva Columna
-          </Typography>
-        </Box>
+    <Paper
+      elevation={4}
+      sx={{
+        p: 3,
 
-        <Divider sx={{ mb: 3 }} />
+        width: "100%",
+        maxWidth: 400,
+        bgcolor: "background.paper",
+        boxShadow: (theme) =>
+          theme.palette.mode === "dark"
+            ? "0px 0px 15px rgba(255,255,255,0.1)"
+            : "0px 0px 12px rgba(0,0,0,0.1)",
+      }}
+    >
+      <Box display="flex" alignItems="center" justifyContent="center" mb={2}>
+        <AddCircleOutlineIcon color="primary" sx={{ fontSize: 30, mr: 1 }} />
+        <Typography variant="h5" fontWeight={600} color="primary">
+          Nueva Columna
+        </Typography>
+      </Box>
 
-        <form onSubmit={formik.handleSubmit}>
-          <TextField
-            fullWidth
-            label="Nombre de la columna"
-            name="name"
+      <Divider sx={{ mb: 3 }} />
+
+      <form onSubmit={formik.handleSubmit}>
+        <TextField
+          fullWidth
+          label="Nombre de la columna"
+          name="name"
+          variant="outlined"
+          value={formik.values.name}
+          onChange={formik.handleChange}
+          error={formik.touched.name && Boolean(formik.errors.name)}
+          helperText={formik.touched.name && formik.errors.name}
+          sx={{ "& .MuiInputBase-root": { borderRadius: 2 }, mb: 2 }}
+        />
+
+        {tranferTask && (
+          <Alert
+            severity="info"
             variant="outlined"
-            value={formik.values.name}
-            onChange={formik.handleChange}
-            error={formik.touched.name && Boolean(formik.errors.name)}
-            helperText={formik.touched.name && formik.errors.name}
-        
-                     sx={{ "& .MuiInputBase-root": { borderRadius: 2 } ,mb:2 }}
-          />
-
-          {tranferTask && (
-            <Alert
-              severity="info"
-              variant="outlined"
-              sx={{
-                mb: 3,
-                borderRadius: 2,
-                fontSize: 14,
-              }}
-            >
-              Al crear esta columna, todas las tareas de la última columna se
-              transferirán a la nueva columna.
-            </Alert>
-          )}
-
-          <Button
-            fullWidth
-            type="submit"
-            variant="contained"
             sx={{
-              py: 1.2,
-              borderRadius: 3,
-              textTransform: "none",
-              fontWeight: "bold",
-              fontSize: 16,
-              color:"text,primary",
-              transition: "all 0.2s ease",
-              "&:hover": {
-                transform: "translateY(-2px)",
-                boxShadow: "0px 4px 10px rgba(0,0,0,0.2)",
-              },
+              mb: 3,
+              borderRadius: 2,
+              fontSize: 14,
             }}
           >
-            Agregar columna
-          </Button>
-        </form>
-      </Paper>
- 
+            Al crear esta columna, todas las tareas de la última columna se
+            transferirán a la nueva columna.
+          </Alert>
+        )}
+
+        <Button
+          fullWidth
+          type="submit"
+          variant="contained"
+          sx={{
+            py: 1.2,
+            borderRadius: 3,
+            textTransform: "none",
+            fontWeight: "bold",
+            fontSize: 16,
+            color: "text,primary",
+            transition: "all 0.2s ease",
+            "&:hover": {
+              transform: "translateY(-2px)",
+              boxShadow: "0px 4px 10px rgba(0,0,0,0.2)",
+            },
+          }}
+        >
+          Agregar columna
+        </Button>
+      </form>
+    </Paper>
   );
 };
 

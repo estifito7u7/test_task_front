@@ -28,12 +28,14 @@ export default function TaskListPanel({
     <Box
       sx={{
         flex: 1,
-        p: 3,
+        p: { xs: 0, md: 0.5 },
         display: "flex",
-        gap: 2,
-        overflowX: "auto",
-        overflowY: "hidden",
-        marginTop: "50px",
+        gap: 1.5,
+        flexDirection: { xs: "column", md: "row" },
+        overflowX: { xs: "hidden", md: "auto" },
+        overflowY: { xs: "auto", md: "hidden" },
+        alignItems: "stretch",
+        minHeight: 0,
       }}
     >
       <TaskList

@@ -31,6 +31,15 @@ export class ReviewTasksHttpRepository implements ReviewTaskRepository {
 		const response: AxiosResponse<FilesModel[]> = await this.httpClient.get(url);
 		return response.data;
 	}
+
+	async downloadReviewReportPdf(project_id: number): Promise<Blob> {
+		const url = `api/projects/${project_id}/review-report/pdf/`;
+		const response: AxiosResponse<Blob> = await this.httpClient.get(url, {
+			responseType: "blob",
+		});
+		return response.data;
+	}
+
 	async postReviewHistoryTasks(id: number , data:ReviewHistoryModel): Promise<ReviewHistoryModel> {
 		const url = `${this.reviewhistorytaskspath}${id}/`;
 		const response: AxiosResponse<ReviewHistoryModel> = await this.httpClient.post(url ,data);

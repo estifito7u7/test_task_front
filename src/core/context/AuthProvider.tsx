@@ -1,27 +1,71 @@
-// src/modules/authentification/presentation/components/AuthProvider.tsx
 import { useEffect } from "react";
 import { useDispatch } from "react-redux";
-import { setCredentials, logOut } from "@/modules/authentification/presentation/slices/authSlice";
-import { UserModel } from "@/modules/authentification/domain/models/UserModel";
+import {
+  logOut,
+  refreshAccessToken,
+  setAuthChecked,
+  setCredentials,
+} from "@/modules/authentification/presentation/slices/authSlice";
+import authentificationService from "@/modules/authentification/application/services/AuthentificationService";
+import { store } from "@/main/store/store";
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const dispatch = useDispatch();
 
   useEffect(() => {
-    const access = localStorage.getItem("access");
-    const userData = localStorage.getItem("user");
+    let active = true;
+    dispatch(setAuthChecked(false));
 
-    if (access && userData) {
+    const initAuth = async () => {
       try {
-        const user: UserModel = JSON.parse(userData);
-        dispatch(setCredentials({ access, user }));
-      } catch (e) {
-        console.error("Error al cargar sesión:", e);
-        dispatch(logOut());
-        localStorage.removeItem("access");
-        localStorage.removeItem("user");
+        let access = store.getState().auth.access;
+
+        if (!access) {
+          const refreshRes = await authentificationService.postTokenRefresh();
+          access = refreshRes.data?.access ?? null;
+
+          if (!access) {
+            throw new Error("Refresh did not return an access token");
+          }
+
+          dispatch(refreshAccessToken(access));
+        }
+
+        const me = await authentificationService.getUser();
+        if (active) {
+          dispatch(setCredentials({ access, user: me }));
+        }
+      } catch {
+        try {
+          const refreshRes = await authentificationService.postTokenRefresh();
+          const newAccess = refreshRes.data?.access ?? null;
+
+          if (!newAccess) {
+            throw new Error("Refresh failed");
+          }
+
+          dispatch(refreshAccessToken(newAccess));
+          const me = await authentificationService.getUser();
+          if (active) {
+            dispatch(setCredentials({ access: newAccess, user: me }));
+          }
+        } catch {
+          if (active) {
+            dispatch(logOut());
+          }
+        }
+      } finally {
+        if (active) {
+          dispatch(setAuthChecked(true));
+        }
       }
-    }
+    };
+
+    initAuth();
+
+    return () => {
+      active = false;
+    };
   }, [dispatch]);
 
   return <>{children}</>;

@@ -18,12 +18,12 @@ import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import ReplyIcon from "@mui/icons-material/Reply";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
-import dayjs from "dayjs";
-import CommetsService from "@/modules/projects/application/services/CommetsService";
+import CommentsService from "@/modules/projects/application/services/CommentsService";
 import { CommentModel } from "@/modules/projects/domain/models/CommentModel";
 import { RootState } from "@/main/store/store";
 import { useSelector } from "react-redux";
 import { EvidenceModel } from "@/modules/projects/domain/models/EvidenceModel";
+import { formatDateTimeCR } from "@/core/utils/dateTime";
 
 interface Props {
   comment: CommentModel;
@@ -59,7 +59,7 @@ const CommentItem: React.FC<Props> = ({
     if (isReacting) return;
     try {
       setIsReacting(true);
-      await CommetsService.postReaction({ 
+      await CommentsService.postReaction({ 
         comment: comment.id, 
         type 
       });
@@ -72,7 +72,7 @@ const CommentItem: React.FC<Props> = ({
 
   const handleUpdate = async () => {
     try {
-      const updatedComment = await CommetsService.putComment(comment.id!, { 
+      const updatedComment = await CommentsService.putComment(comment.id!, { 
         text: editText 
       });
       onLocalUpdate(updatedComment);
@@ -85,7 +85,7 @@ const CommentItem: React.FC<Props> = ({
   const handleDelete = async () => {
     if (!confirm("¿Eliminar este comentario?")) return;
     try {
-      await CommetsService.deleteComment(comment.id!);
+      await CommentsService.deleteComment(comment.id!);
       onLocalDelete(comment.id!);
     } catch (error) {
       console.error("Error eliminando:", error);
@@ -97,9 +97,9 @@ const CommentItem: React.FC<Props> = ({
       <Paper 
         elevation={1} 
         sx={{ 
-          p: theme.spacing(2),  // ← TOOLPAD SPACING
-          mb: theme.spacing(1),  // ← TOOLPAD SPACING
-          borderRadius: theme.spacing(1.5)  // ← TOOLPAD ROUNDING
+          p: theme.spacing(2), 
+          mb: theme.spacing(1),  
+          borderRadius: theme.spacing(1.5)  
         }}
       >
         <Stack direction="row" spacing={2} alignItems="flex-start">
@@ -118,7 +118,7 @@ const CommentItem: React.FC<Props> = ({
                   {comment.user?.first_name} {comment.user?.last_name}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
-                  {dayjs(comment.created_at).format("DD/MM/YYYY HH:mm")}
+                  {formatDateTimeCR(comment.created_at)}
                   {isReply && <span> · Respuesta</span>}
                 </Typography>
               </Box>

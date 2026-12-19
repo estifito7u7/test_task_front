@@ -25,6 +25,3 @@ export const useAsync = <T = any>(asyncFn: () => Promise<T | AxiosResponse<T>>, 
 	}, dependencies);
 };
 
-// asyncFn:() => Promise < T > para aceptar cualquier función que devuelva una promesa del tipo T, ya sea un AxiosResponse o directamente el modelo.
-// 	successFunction Sigue aceptando(data: T) => void, lo que asegura que T puede ser cualquier tipo de datos retornados.
-//tambien se valida si es unaxios response para que no afecte el flujo de los otros elemento que devuelven axios response

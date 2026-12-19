@@ -6,14 +6,12 @@ import {
   TextField,
   Stack,
   Card,
-  useTheme,
-  IconButton,
+  Chip,
+  Divider,
 } from "@mui/material";
 import React from "react";
-import EditIcon from "@mui/icons-material/Edit";
-import DeleteIcon from "@mui/icons-material/Delete";
-import CheckIcon from "@mui/icons-material/Check";
-import CloseIcon from "@mui/icons-material/Close";
+import HistoryIcon from "@mui/icons-material/History";
+import { formatDateTimeCR } from "@/core/utils/dateTime";
 
 interface ReviewHistoryModel {
   id: number;
@@ -23,63 +21,60 @@ interface ReviewHistoryModel {
 
 interface Props {
   history: ReviewHistoryModel[];
-  isHistoryReadonly: boolean;
-  onOpenPopover: (e: React.MouseEvent<HTMLElement>) => void;
   onClosePopover: () => void;
   anchorEl: HTMLElement | null;
   reviewName: string;
   setReviewName: (val: string) => void;
   onSaveReview: () => void;
   onLoadHistory: (id: number) => void;
-  onResetReadonly: () => void;
-
 }
 
 export default function HistoryPanel({
   history,
-  isHistoryReadonly,
-  onOpenPopover,
   onClosePopover,
   anchorEl,
   reviewName,
   setReviewName,
   onSaveReview,
   onLoadHistory,
-  onResetReadonly,
- 
 }: Props) {
-  const theme = useTheme();
-  const [editId, setEditId] = React.useState<number | null>(null);
-  const [editName, setEditName] = React.useState("");
+  const [selectedHistoryId, setSelectedHistoryId] = React.useState<number | null>(
+    null
+  );
+
+  const handleLoadHistory = (id: number) => {
+    setSelectedHistoryId(id);
+    onLoadHistory(id);
+  };
 
   return (
     <Box
       sx={{
-        width: 320,
-        borderRight: `1px solid ${theme.palette.divider}`,
-        p: 2,
-        bgcolor: theme.palette.background.paper,
+        width: { xs: "100%", md: 320 },
+        minWidth: { xs: "100%", md: 320 },
+        maxHeight: "100%",
+        border: "1px solid",
+        borderColor: "divider",
+        borderRadius: 2.5,
+        p: 1.5,
+        bgcolor: "background.paper",
         overflowY: "auto",
         display: "flex",
         flexDirection: "column",
-        gap: 2,
+        gap: 1.2,
       }}
     >
-      <Typography variant="h6" fontWeight={700}>
-        Historial
-      </Typography>
-
-      <Box sx={{ mb: 1 }}>
-        {!isHistoryReadonly ? (
-          <Button variant="contained" fullWidth onClick={onOpenPopover}>
-            Guardar revisión con nombre
-          </Button>
-        ) : (
-          <Button variant="outlined" fullWidth onClick={onResetReadonly}>
-            Volver a edición
-          </Button>
-        )}
-      </Box>
+      <Stack direction="row" justifyContent="space-between" alignItems="center">
+        <Typography variant="subtitle1" fontWeight={700}>
+          Historial
+        </Typography>
+        <Chip
+          size="small"
+          icon={<HistoryIcon fontSize="small" />}
+          label={history.length}
+          variant="outlined"
+        />
+      </Stack>
 
       <Popover
         open={Boolean(anchorEl)}
@@ -97,107 +92,65 @@ export default function HistoryPanel({
             size="small"
             value={reviewName}
             onChange={(e) => setReviewName(e.target.value)}
-            placeholder="Ej: Revisión inicial"
+            placeholder="Ej: Sprint 12 - QA"
           />
           <Stack direction="row" spacing={1} justifyContent="flex-end" mt={2}>
-            <Button size="small" onClick={onClosePopover}>
+            <Button size="small" onClick={onClosePopover} sx={{ textTransform: "none" }}>
               Cancelar
             </Button>
-            <Button variant="contained" size="small" onClick={onSaveReview}>
+            <Button
+              variant="contained"
+              size="small"
+              onClick={onSaveReview}
+              sx={{ textTransform: "none" }}
+            >
               Guardar
             </Button>
           </Stack>
         </Box>
       </Popover>
 
+      <Divider />
+
       {history.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">
-          No hay revisiones guardadas en el historial
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.4 }}>
+          No hay revisiones guardadas.
         </Typography>
       ) : (
         <Stack spacing={1}>
-          {history.map((h) => (
-            <Card
-              key={h.id}
-              sx={{
-                p: 2,
-                borderRadius: 2,
-                backgroundColor: editId === h.id ? theme.palette.action.hover : theme.palette.background.paper,
-                boxShadow: 1,
-              }}
-            >
-              <Box display="flex" justifyContent="space-between" alignItems="flex-start">
-                <Box
-                  flex={1}
-                  onClick={() => editId !== h.id && onLoadHistory(h.id)}
-                  sx={{ cursor: editId !== h.id ? "pointer" : "default" }}
-                >
-                  {editId === h.id ? (
-                    <TextField
-                      fullWidth
-                      size="small"
-                      value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
-                      autoFocus
-                    />
-                  ) : (
-                    <Typography variant="subtitle1" fontWeight={600} noWrap title={h.name}>
-                      {h.name}
-                    </Typography>
-                  )}
-                  <Typography variant="caption" color="text.secondary">
-                    {new Date(h.created_at).toLocaleString()}
+          {history.map((item) => {
+            const isSelected = selectedHistoryId === item.id;
+            return (
+              <Card
+                key={item.id}
+                sx={{
+                  p: 1.2,
+                  borderRadius: 2,
+                  border: "1px solid",
+                  borderColor: isSelected ? "primary.main" : "divider",
+                  boxShadow: "none",
+                }}
+              >
+                <Stack spacing={0.8}>
+                  <Typography variant="subtitle2" fontWeight={700} noWrap title={item.name}>
+                    {item.name}
                   </Typography>
-                </Box>
-
-                <Stack direction="row" spacing={0.5} alignItems="center" ml={1}>
-                  {editId === h.id ? (
-                    <>
-                      <IconButton
-                        size="small"
-                        color="success"
-                        onClick={() => {
-                        //   onEditHistory(h.id, editName);
-                          setEditId(null);
-                        }}
-                      >
-                        <CheckIcon fontSize="small" />
-                      </IconButton>
-                      <IconButton
-                        size="small"
-                        color="error"
-                        onClick={() => setEditId(null)}
-                      >
-                        <CloseIcon fontSize="small" />
-                      </IconButton>
-                    </>
-                  ) : (
-                    <>
-                      <IconButton
-                        size="small"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setEditId(h.id);
-                          setEditName(h.name);
-                        }}
-                      >
-                        <EditIcon fontSize="small" />
-                      </IconButton>
-                      <IconButton
-                        size="small"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                        //   onDeleteHistory(h.id);
-                        }}
-                      >
-                        <DeleteIcon fontSize="small" />
-                      </IconButton>
-                    </>
-                  )}
+                  <Typography variant="caption" color="text.secondary">
+                    {formatDateTimeCR(item.created_at)}
+                  </Typography>
+                  <Button
+                    fullWidth
+                    variant={isSelected ? "contained" : "outlined"}
+                    size="small"
+                    onClick={() => handleLoadHistory(item.id)}
+                    sx={{ textTransform: "none", borderRadius: 1.5 }}
+                  >
+                    Cargar revisión
+                  </Button>
                 </Stack>
-              </Box>
-            </Card>
-          ))}
+              </Card>
+            );
+          })}
         </Stack>
       )}
     </Box>

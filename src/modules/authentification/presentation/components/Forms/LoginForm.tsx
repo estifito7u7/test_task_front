@@ -21,10 +21,15 @@ import { useState } from "react";
 import { GoogleLogin } from "@react-oauth/google";
 import { Login as LoginIcon } from "@mui/icons-material";
 import { useLanguage } from "@/main/I18n/hooks/useLocalization";
+import axios from "axios";
 
 interface Props {
   handleOpenModal: () => void;
 }
+
+type GoogleCredentialResponse = {
+  credential?: string;
+};
 
 const LoginForm = ({ handleOpenModal }: Props) => {
   const dispatch = useDispatch<AppDispatch>();
@@ -46,92 +51,79 @@ const LoginForm = ({ handleOpenModal }: Props) => {
       rememberMe: Boolean(localStorage.getItem("rememberedEmail")),
     },
     validationSchema,
-   onSubmit: async (values) => {
+    onSubmit: async (values) => {
+      setLoading(true);
+      setErrorMessage(null);
+      try {
+        await authentificationService.getCsrfToken();
+        const result = await authentificationService.postLogin({
+          email: values.email,
+          password: values.password,
+        });
+
+        if (result.status === 200) {
+          const { access, user } = result.data; // ← backend devuelve solo access + user (refresh va en cookie)
+
+          dispatch(setCredentials({ access, user }));
+          // Opcional: guarda email si rememberMe (solo email, NO tokens)
+          if (values.rememberMe) {
+            localStorage.setItem("rememberedEmail", values.email);
+          } else {
+            localStorage.removeItem("rememberedEmail");
+          }
+
+          // Opcional: verifica inmediatamente con /me/
+          try {
+            const me = await authentificationService.getUser();
+            dispatch(setCredentials({ access, user: me }));
+          } catch {
+            // keep session with login payload if /me fails temporarily
+          }
+
+          navigate("/dashboard");
+        }
+      } catch (error: unknown) {
+        const message = axios.isAxiosError(error)
+          ? (error.response?.data as { error?: string } | undefined)?.error || t("login.errors.general")
+          : t("login.errors.general");
+        setErrorMessage(message);
+      } finally {
+        setLoading(false);
+      }
+    },
+  });
+
+
+
+  const handleGoogleLoginSuccess = async (credentialResponse: GoogleCredentialResponse) => {
+    const credential = credentialResponse.credential;
+    if (!credential) return setErrorMessage(t("login.errors.google"));
+
     setLoading(true);
-    setErrorMessage(null);
     try {
       await authentificationService.getCsrfToken();
-      const result = await authentificationService.postLogin({
-        email: values.email,
-        password: values.password,
-      });
+      const result = await authentificationService.postGoogleLogin(credential);
+      const { access, user } = result.data;
+      dispatch(setCredentials({ access, user }));
+      navigate("/dashboard");
 
-      if (result.status === 200) {
-       const { access, refresh, user } = result.data;  // ← AHORA TIENE refresh
 
-  dispatch(setCredentials({ access, refresh, user }));  // ← PASA refresh
-
-        // Persistencia opcional
-        if (values.rememberMe) {
-          localStorage.setItem("rememberedEmail", values.email);
-        } else {
-          localStorage.removeItem("rememberedEmail");
-        }
-        localStorage.setItem("user", JSON.stringify(user));
-
-        navigate("/dashboard");
-      }
-    } catch (error: any) {
-      const message = error.response?.data?.error || t("login.errors.general");
+    } catch (error: unknown) {
+      const message = axios.isAxiosError(error)
+        ? (error.response?.data as { error?: string } | undefined)?.error || t("login.errors.google")
+        : t("login.errors.google");
       setErrorMessage(message);
     } finally {
       setLoading(false);
     }
-  },
-});
-
-  // const handleGoogleLoginSuccess = async (credentialResponse: any) => {
-  //   const credential = credentialResponse.credential;
-  //   if (!credential) {
-  //     setErrorMessage(t("login.errors.google"));
-  //     return;
-  //   }
-  //   setLoading(true);
-  //   setErrorMessage(null);
-  //   try {
-  //     await authentificationService.getCsrfToken();
-  //     const result = await authentificationService.postGoogleLogin(credential);
-  //     const { access, user } = result.data;
-  //     localStorage.setItem("access", access);
-  //     localStorage.setItem("user", JSON.stringify(user));
-  //     dispatch(setCredentials({ access, user }));
-  //     navigate("/dashboard");
-  //   } catch (error: any) {
-  //     console.error(t("login.errors.google"), error);
-  //     setErrorMessage(error.response?.data?.error || t("login.errors.google"));
-  //   } finally {
-  //     setLoading(false);
-  //   }
-  // };
-// handleGoogleLoginSuccess → GOOGLE LOGIN
-const handleGoogleLoginSuccess = async (credentialResponse: any) => {
-  const credential = credentialResponse.credential;
-  if (!credential) return setErrorMessage(t("login.errors.google"));
-
-  setLoading(true);
-  try {
-    await authentificationService.getCsrfToken();
-    const result = await authentificationService.postGoogleLogin(credential);
-    
-    const { access, refresh, user } = result.data;  // ← AHORA TIENE refresh
-
-    dispatch(setCredentials({ access, refresh, user }));  // ← GUARDA refresh
-
-    navigate("/dashboard");
-  } catch (error: any) {
-    setErrorMessage(error.response?.data?.error || t("login.errors.google"));
-  } finally {
-    setLoading(false);
-  }
-};
+  };
 
 
   const handleLogout = async () => {
     try {
       await authentificationService.postLogout();
       dispatch(logOut());
-      localStorage.removeItem("access");
-      localStorage.removeItem("user");
+      localStorage.removeItem("rememberedEmail");
       navigate("/");
     } catch (error) {
       console.error(t("login.errors.logout"), error);

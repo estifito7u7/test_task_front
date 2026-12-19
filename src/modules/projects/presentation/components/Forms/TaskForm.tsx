@@ -48,6 +48,7 @@ const TaskForm = ({
 
   const [selectedTags, setSelectedTags] = useState<TagModel[]>([]);
   const [selectedUsers, setSelectedUsers] = useState<UserModel[]>([]);
+  const [selectedDependencies, setSelectedDependencies] = useState<TaskModel[]>([]);
   const [users, setUsers] = useState<UserModel[]>([]);
   const [tags, setTags] = useState<TagModel[]>([]);
   const [activeButton, setActiveButton] = useState<boolean>(true);
@@ -96,26 +97,6 @@ const TaskForm = ({
     description: yup.string().required("La descripción es requerida"),
   });
 
-  const handlePost = async (prop: TaskModel) => {
-    try {
-      await tasksService.postTask(prop);
-      notify.success("Se agregó correctamente");
-      handleRefreshData();
-    } catch (error) {
-      notify.error(`${error}`);
-    }
-  };
-
-  const handlePut = async (prop: TaskModel) => {
-    try {
-      await tasksService.putTask(prop);
-      notify.success("Se editó correctamente");
-      handleRefreshData();
-    } catch (error) {
-      notify.error(`${error}`);
-    }
-  };
-
   const handleOptionClickTag = (tag: TagModel) => {
     setSelectedTags((prev) =>
       prev.some((u) => u.id === tag.id)
@@ -132,6 +113,22 @@ const TaskForm = ({
     );
   };
 
+  const handleOptionClickDependency = (dependencyTask: TaskModel) => {
+    setSelectedDependencies((prev) =>
+      prev.some((t) => t.id === dependencyTask.id)
+        ? prev.filter((t) => t.id !== dependencyTask.id)
+        : [...prev, dependencyTask]
+    );
+  };
+
+  const availableTasksForDependencies = project.columns
+    ?.flatMap((column) => column.tasks || [])
+    .filter((task) => task.id !== objUpdate.id) || [];
+
+  const dependencyBlockers = selectedDependencies.filter(
+    (dependency) => dependency.status !== "Completed",
+  );
+
   useEffect(() => {
     formik.setFieldValue(
       "tags",
@@ -141,8 +138,12 @@ const TaskForm = ({
       "assign",
       selectedUsers.map((user) => user.id)
     );
+    formik.setFieldValue(
+      "dependencies",
+      selectedDependencies.map((task) => task.id),
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedTags, selectedUsers]);
+  }, [selectedTags, selectedUsers, selectedDependencies]);
 
   const formik = useFormik({
     initialValues: {
@@ -162,19 +163,41 @@ const TaskForm = ({
             in_charge_id: user?.id,
             progress:0,
             duration:1,
-            parent:null
+            parent:null,
+            dependencies: [],
           }),
     },
     enableReinitialize: true,
     validationSchema,
     onSubmit: async (values: TaskModel) => {
-      if (isCreate) {
-        await handlePost(values);
-      } else {
-        await handlePut(values);
-      }
-      handleCloseModal();
-    },
+   const submitData = { ...values };
+
+  if (!isCreate) {
+    // En modo EDICIÓN → eliminamos campos que NO deben cambiarse
+    delete submitData.in_charge_id;     // ← clave
+    delete submitData.in_charge;        // si viene como objeto
+    // Opcional: también podrías proteger otros campos sensibles
+    // delete submitData.project;
+  }
+
+  // Opcional: limpiar campos vacíos o no deseados
+  if (!submitData.end_date) delete submitData.end_date;
+  if (!submitData.start_date) delete submitData.start_date;
+
+  try {
+    if (isCreate) {
+      await tasksService.postTask(submitData);
+      notify.success("Se agregó correctamente");
+    } else {
+      await tasksService.putTask(submitData);
+      notify.success("Se editó correctamente");
+    }
+    handleRefreshData();
+    handleCloseModal();
+  } catch (error) {
+    notify.error(`${error}`);
+  }
+}
   });
 
   useEffect(() => {
@@ -183,11 +206,15 @@ const TaskForm = ({
         objUpdate.assign?.includes(u.id!)
       );
       const matchedTags = tags.filter((t) => objUpdate.tags?.includes(t.id!));
+      const matchedDependencies = availableTasksForDependencies.filter((t) =>
+        objUpdate.dependencies?.includes(t.id!)
+      );
       setSelectedUsers(matchedUsers);
       setSelectedTags(matchedTags);
+      setSelectedDependencies(matchedDependencies);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [objUpdate, users, tags]);
+  }, [objUpdate, users, tags, project.columns]);
 
   useEffect(() => {
     if (!formik.values.start_date) {
@@ -219,6 +246,7 @@ const TaskForm = ({
         JSON.stringify(formik.values.assign) !==
           JSON.stringify(objUpdate.assign) ||
         JSON.stringify(formik.values.tags) !== JSON.stringify(objUpdate.tags) ||
+        JSON.stringify(formik.values.dependencies) !== JSON.stringify(objUpdate.dependencies) ||
         formik.values.start_date !== objUpdate.start_date ||
         formik.values.end_date !== objUpdate.end_date;
 
@@ -385,11 +413,15 @@ const TaskForm = ({
     ].map(opt => {
       const isComp = opt.value === "Completed";
       const isPenult = formik.values.column === project.columns![project.columns!.length - 2].id;
-      const disabled = (isCreate && opt.value !== "Created") || (isComp && !isPenult);
+      const hasDependencyBlockers = dependencyBlockers.length > 0;
+      const disabled =
+        (isCreate && opt.value !== "Created") ||
+        (isComp && (!isPenult || hasDependencyBlockers));
       return (
         <MenuItem key={opt.value} value={opt.value} disabled={disabled}>
           {opt.label}
           {isComp && !isPenult && ` (solo en ${project.columns![project.columns!.length - 2].name})`}
+          {isComp && hasDependencyBlockers && " (dependencias pendientes)"}
           {isComp && isPenult && " → Done"}
         </MenuItem>
       );
@@ -425,6 +457,35 @@ const TaskForm = ({
                   label="Tags"
                   error={formik.touched.tags && Boolean(formik.errors.tags)}
                   helperText={formik.touched.tags && formik.errors.tags}
+                />
+              )}
+              renderTags={() => null}
+            />
+          </Grid>
+
+          <Grid item xs={12}>
+            <Autocomplete
+              multiple
+              options={availableTasksForDependencies}
+              getOptionLabel={(option) => option.name || `Tarea #${option.id}`}
+              value={selectedDependencies}
+              disableCloseOnSelect
+              disabled={!isFieldEnabled("assign")}
+              renderOption={(props, option) => (
+                <li {...props} onClick={() => handleOptionClickDependency(option)}>
+                  <Checkbox
+                    icon={icon}
+                    checkedIcon={checkedIcon}
+                    checked={selectedDependencies.some((task) => task.id === option.id)}
+                  />
+                  {option.name}
+                </li>
+              )}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label="Relaciones / Dependencias"
+                  helperText="Selecciona tareas que deben completarse antes de esta"
                 />
               )}
               renderTags={() => null}

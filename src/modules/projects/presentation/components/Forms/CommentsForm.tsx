@@ -8,20 +8,27 @@ import {
   Typography,
   Paper,
   IconButton,
-  Chip,
 } from "@mui/material";
 import SendIcon from "@mui/icons-material/Send";
-import CloseIcon from "@mui/icons-material/Close";
 import { useTheme } from "@mui/material/styles";
 import { useFormik } from "formik";
 import * as Yup from "yup";
 import { EvidenceModel } from "@/modules/projects/domain/models/EvidenceModel";
 import { CommentModel } from "@/modules/projects/domain/models/CommentModel";
-import commetsService from "@/modules/projects/application/services/CommetsService";
+import commentsService from "@/modules/projects/application/services/CommentsService";
 import { notify } from "@/core/ui/components/NotifyToast";
 import { useAsync } from "@/core/hooks/useAsync";
+
+import {
+  ReactionChangeData,
+  applyReactionToCommentTree,
+  deleteCommentFromTree,
+  insertCommentInTree,
+  updateCommentInTree,
+} from "../../utils/comments/commentTree";
+import CommentItem from "../Items/CommentItem";
 import { useCommentsSocket } from "../../sockets/useCommentsSocket";
-import CommentItem from "./CommentItem";
+
 
 interface Props {
   onClose: () => void;
@@ -36,7 +43,7 @@ const CommentsForm: React.FC<Props> = ({ evidence, onClose }) => {
   // TU LÓGICA ORIGINAL - SIN CAMBIOS
   const getComments = async () => {
     if (!evidence?.id) return [];
-    const allComments = await commetsService.getComments(evidence.id);
+    const allComments = await commentsService.getComments(evidence.id);
     
     const commentsWithReplies = allComments
       .filter(c => !c.parent_id)
@@ -61,83 +68,28 @@ const CommentsForm: React.FC<Props> = ({ evidence, onClose }) => {
     if (!newComment) return;
     console.log('🆕 NUEVO COMENTARIO:', newComment);
     
-    setComments(prev => {
-      if (newComment.parent_id) {
-        return prev.map(comment => {
-          if (comment.id === newComment.parent_id) {
-            return {
-              ...comment,
-              replies_count: (comment.replies_count || 0) + 1,
-              replies: [...(comment.replies || []), { ...newComment, replies: [] }]
-            };
-          }
-          return comment;
-        });
-      }
-      return [{ ...newComment, replies: [], replies_count: 0 }, ...prev];
-    });
+    setComments((prev) => insertCommentInTree(prev, newComment));
   }, []);
 
   const handleUpdateComment = useCallback((updatedComment: CommentModel | undefined) => {
     if (!updatedComment) return;
     console.log('✏️ ACTUALIZADO:', updatedComment);
-    setComments(prev =>
-      prev.map(c => c.id === updatedComment.id ? updatedComment : c)
-    );
+
+    setComments((prev) => updateCommentInTree(prev, updatedComment));
   }, []);
 
   const handleDeleteComment = useCallback((commentId: number | undefined) => {
     if (!commentId) return;
     console.log('🗑️ ELIMINADO:', commentId);
     
-    setComments(prev => {
-      const deleteTree = (comments: CommentModel[]): CommentModel[] => 
-        comments.filter(c => {
-          if (c.id === commentId) return false;
-          if (c.replies) c.replies = deleteTree(c.replies);
-          return true;
-        });
-      
-      return deleteTree([...prev]);
-    });
+    setComments((prev) => deleteCommentFromTree(prev, commentId));
   }, []);
 
-  const handleReactionChange = useCallback((data: { type: string, reaction: any } | undefined) => {
+  const handleReactionChange = useCallback((data: ReactionChangeData | undefined) => {
     if (!data?.reaction) return;
     console.log('🖊️ REACCIÓN:', data);
     
-    setComments(prev =>
-      prev.map(comment => {
-        if (comment.id === data.reaction.comment_id) {
-          let newLikes = comment.likes_count || 0;
-          let newDislikes = comment.dislikes_count || 0;
-
-          if (data.type === "removed") {
-            if (data.reaction.type === "like") newLikes -= 1;
-            if (data.reaction.type === "dislike") newDislikes -= 1;
-          } else if (data.type === "created") {
-            if (data.reaction.type === "like") newLikes += 1;
-            if (data.reaction.type === "dislike") newDislikes += 1;
-          } else if (data.type === "updated") {
-            if (data.reaction.type === "like") {
-              newLikes += 1;
-              newDislikes = 0;
-            } else {
-              newDislikes += 1;
-              newLikes = 0;
-            }
-          }
-
-          return {
-            ...comment,
-            likes_count: newLikes,
-            dislikes_count: newDislikes,
-            user_reaction: data.type === "removed" ? null : { type: data.reaction.type }
-          };
-        }
-        return comment;
-      })
-    );
+    setComments((prev) => applyReactionToCommentTree(prev, data));
   }, []);
 
   const { isConnected } = useCommentsSocket({
@@ -160,7 +112,12 @@ const CommentsForm: React.FC<Props> = ({ evidence, onClose }) => {
       setSubmitting(true);
 
       try {
-        await commetsService.postComment({
+        if (!evidence?.id) {
+          notify.error("No se encontró la evidencia");
+          return;
+        }
+
+        await commentsService.postComment({
           evidence_id: evidence.id,
           text: values.text,
           parent_id: parentComment?.id || undefined,
@@ -170,8 +127,8 @@ const CommentsForm: React.FC<Props> = ({ evidence, onClose }) => {
         resetForm();
         setParentComment(null);
         notify.success("Comentario enviado correctamente");
-      } catch (error: any) {
-        console.error("❌ POST ERROR:", error.response?.data || error);
+      } catch (error: unknown) {
+        console.error("❌ POST ERROR:", error);
         notify.error("Error al enviar comentario");
       } finally {
         setSubmitting(false);

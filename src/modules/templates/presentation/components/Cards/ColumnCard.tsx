@@ -42,8 +42,7 @@ const ColumnCard = ({
         p: 2,
         width: 296,
         height: `calc(${height} - 32px)`,
-        backgroundColor:
-          theme.palette.mode === "dark" ? "#2c2c2c" : "#ffffff",
+        backgroundColor:theme.palette.background.paper ,  
         border: `1px solid ${theme.palette.divider}`,
         boxShadow: theme.palette.mode === "dark" ? 2 : 4,
         borderRadius: 2,

@@ -10,9 +10,9 @@
 // import { PostReactionCase } from "../use-cases/comments/Reactions/PostReactionCase";
 // import { PutReactionCase } from "../use-cases/comments/Reactions/PutReactionCase";
 // import { DeleteReactionCase } from "../use-cases/comments/Reactions/DeleteReactionCase";
-// class CommetsService {
+// class CommentsService {
 //     private commentsHttpRepository: CommentsHttpRepository;
-//     private getCommetsCase: GetCommentsCase;
+//     private getCommentsCase: GetCommentsCase;
 //     private postCommentCase: PostCommentCase;
 //     private putCommentCase: PutCommentCase;
 //     private deleteCommentCase: DeleteCommentCase;
@@ -22,7 +22,7 @@
 //     private deleteReactionCase: DeleteReactionCase;
 //     constructor() {
 //         this.commentsHttpRepository = new CommentsHttpRepository();
-//         this.getCommetsCase = new GetCommentsCase(this.commentsHttpRepository);
+//         this.getCommentsCase = new GetCommentsCase(this.commentsHttpRepository);
 //         this.postCommentCase = new PostCommentCase(this.commentsHttpRepository);
 //         this.putCommentCase = new PutCommentCase(this.commentsHttpRepository);
 //         this.deleteCommentCase = new DeleteCommentCase(this.commentsHttpRepository);
@@ -33,7 +33,7 @@
 //     }
 
 //     async getComments(id:number): Promise<CommentModel[]> {
-//         const result = await this.getCommetsCase.execute(id);
+//         const result = await this.getCommentsCase.execute(id);
 //         return result;
 //     }
 
@@ -75,14 +75,14 @@
     
 // }
 
-// const commetsService = new CommetsService();
-// export default commetsService;
+// const commentsService = new CommentsService();
+// export default commentsService;
 
 
 
 
 
-// application/services/CommetsService.ts
+// application/services/CommentsService.ts
 import { AxiosResponse } from "axios";
 import { CommentsHttpRepository } from "../../infrastructure/http/CommentHttpRepository";
 import { GetCommentsCase } from "../use-cases/comments/GetCommentsCase";
@@ -92,9 +92,9 @@ import { PutCommentCase } from "../use-cases/comments/PutCommentCase";
 import { CommentModel } from "../../domain/models/CommentModel";
 import { PostReactionCase } from "../use-cases/comments/Reactions/PostReactionCase";
 
-class CommetsService {
+class CommentsService {
     private commentsHttpRepository: CommentsHttpRepository;
-    private getCommetsCase: GetCommentsCase;
+    private getCommentsCase: GetCommentsCase;
     private postCommentCase: PostCommentCase;
     private putCommentCase: PutCommentCase;
     private deleteCommentCase: DeleteCommentCase;
@@ -102,7 +102,7 @@ class CommetsService {
 
     constructor() {
         this.commentsHttpRepository = new CommentsHttpRepository();
-        this.getCommetsCase = new GetCommentsCase(this.commentsHttpRepository);
+        this.getCommentsCase = new GetCommentsCase(this.commentsHttpRepository);
         this.postCommentCase = new PostCommentCase(this.commentsHttpRepository);
         this.putCommentCase = new PutCommentCase(this.commentsHttpRepository);
         this.deleteCommentCase = new DeleteCommentCase(this.commentsHttpRepository);
@@ -111,12 +111,12 @@ class CommetsService {
 
     // COMENTARIOS
     async getComments(id: number): Promise<CommentModel[]> {
-        return await this.getCommetsCase.execute(id);
+        return await this.getCommentsCase.execute(id);
     }
 
     // ✅ NUEVO: Replies
     async getCommentsReplies(parentId: number): Promise<CommentModel[]> {
-        return await this.getCommetsCase.executeReplies(parentId);
+        return await this.getCommentsCase.executeReplies(parentId);
     }
 
     async postComment(data: { evidence_id: number; text: string; parent_id?: number }): Promise<CommentModel> {
@@ -132,10 +132,10 @@ class CommetsService {
     }
 
     // REACCIONES
-    async postReaction(data: { comment: number; type: "like" | "dislike" }): Promise<any> {
+    async postReaction(data: { comment: number; type: "like" | "dislike" }): Promise<unknown> {
         return await this.postReactionCase.execute(data);
     }
 }
 
-const commetsService = new CommetsService();
-export default commetsService;
+const commentsService = new CommentsService();
+export default commentsService;

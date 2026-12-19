@@ -1,15 +1,21 @@
 // useCommentsSocket.ts - FIX DELETE
 import { useEffect, useRef, useCallback, useState } from "react";
+import { WS_BASE_URL } from "@/main/app/configuration/ws";
 import { CommentModel } from "../../domain/models/CommentModel";
 
 interface WebSocketMessage {
-  type: "connection_confirmed" | "created" | "updated" | "deleted";
+  type: "connection_confirmed" | "created" | "updated" | "deleted" | "removed";
   comment?: CommentModel;
   comment_id?: number;
   evidence_id?: string;
+  reaction?: {
+    user_id: number;
+    comment_id: number;
+    type?: "like" | "dislike";
+  };
 }
 
-interface ReactionMessage {
+interface ReactionEventData {
   type: "created" | "updated" | "removed";
   reaction: {
     user_id: number;
@@ -23,7 +29,7 @@ interface UseCommentsSocketProps {
   onNewComment?: (comment: CommentModel) => void;
   onUpdateComment?: (comment: CommentModel) => void;
   onDeleteComment?: (commentId: number) => void;
-  onReactionChange?: (data: { type: string, reaction: any }) => void; 
+  onReactionChange?: (data: ReactionEventData) => void;
 }
 
 export const useCommentsSocket = ({
@@ -41,7 +47,7 @@ export const useCommentsSocket = ({
   const connect = useCallback(() => {
     if (!evidenceId) return;
 
-    const wsUrl = `ws://localhost:8000/ws/evidence/${evidenceId}/`;
+    const wsUrl = `${WS_BASE_URL}/ws/evidence/${evidenceId}/`;
 
     console.log('🚀 CONECTANDO WS 8000:', wsUrl);
 
@@ -61,49 +67,56 @@ export const useCommentsSocket = ({
     };
 
     ws.current.onmessage = (event) => {
-      const data = JSON.parse(event.data);
+      const data: WebSocketMessage = JSON.parse(event.data);
       console.log('📨 MENSAJE RECIBIDO:', data);
 
-   switch (data.type) {
-    case "connection_confirmed":
-      console.log('🔗 Conectado Evidence', data.evidence_id);
-      setIsConnected(true);
-      break;
-      
-    case "created":
-    case "updated":
-      // 🔥 COMMENT: Solo si tiene 'comment'
-      if (data.comment) {
-        console.log('📝 COMMENT EVENT:', data.type);
-        onNewComment?.(data.comment);
-        onUpdateComment?.(data.comment);
-      } 
-      // 🔥 REACTION: Si tiene 'reaction'
-      else if (data.reaction) {
-        console.log('🖊️ REACTION EVENT:', data);
-        onReactionChange?.({ 
-          type: data.type, 
-          reaction: data.reaction 
-        });
+      switch (data.type) {
+        case "connection_confirmed":
+          console.log('🔗 Conectado Evidence', data.evidence_id);
+          setIsConnected(true);
+          break;
+
+        case "created":
+          if (data.comment) {
+            console.log('📝 COMMENT CREATED');
+            onNewComment?.(data.comment);
+          } else if (data.reaction) {
+            console.log('🖊️ REACTION CREATED:', data);
+            onReactionChange?.({
+              type: "created",
+              reaction: data.reaction
+            });
+          }
+          break;
+
+        case "updated":
+          if (data.comment) {
+            console.log('✏️ COMMENT UPDATED');
+            onUpdateComment?.(data.comment);
+          } else if (data.reaction) {
+            console.log('🖊️ REACTION UPDATED:', data);
+            onReactionChange?.({
+              type: "updated",
+              reaction: data.reaction
+            });
+          }
+          break;
+
+        case "deleted":
+          onDeleteComment?.(data.comment_id!);
+          break;
+
+        case "removed":
+          if (data.reaction) {
+            console.log('🖊️ REACTION REMOVED:', data);
+            onReactionChange?.({
+              type: "removed",
+              reaction: data.reaction
+            });
+          }
+          break;
       }
-      break;
-      
-    case "deleted":
-      onDeleteComment?.(data.comment_id);
-      break;
-      
-    case "removed":
-      // 🔥 REACTION REMOVED
-      if (data.reaction) {
-        console.log('🖊️ REACTION REMOVED:', data);
-        onReactionChange?.({ 
-          type: "removed", 
-          reaction: data.reaction 
-        });
-      }
-      break;
-  }
-  }
+    };
 
   ws.current.onclose = (event) => {
       console.log('🔌 WebSocket CERRADO:', event.code);
@@ -123,7 +136,7 @@ export const useCommentsSocket = ({
       console.error('❌ ERROR WebSocket 8000:', error);
       setIsConnected(false);
     };
-  }, [evidenceId, onNewComment, onUpdateComment, onDeleteComment]);
+  }, [evidenceId, onNewComment, onUpdateComment, onDeleteComment, onReactionChange]);
 
   useEffect(() => {
     if (!evidenceId) return;
@@ -138,7 +151,7 @@ export const useCommentsSocket = ({
         ws.current = null;
       }
     };
-  }, [connect]);
+  }, [connect, evidenceId]);
 
   return {
     isConnected,

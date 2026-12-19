@@ -35,7 +35,7 @@ import { Slide, Dialog, Chip, Stack, Avatar, Divider, useTheme, MenuItem } from 
 import { TagModel } from "@/modules/projects/domain/models/TagModel";
 import tasksService from "@/modules/projects/application/services/TasksService";
 import EvidenceCard from "../Cards/EvidenceCard";
-import CommetsForm from "../Forms/CommetsForm";
+import CommentsForm from "../Forms/CommentsForm";
 import { RootState } from "@/main/store/store";
 import { useSelector } from "react-redux";
 import { UserModel } from "@/modules/authentification/domain/models/UserModel";
@@ -82,6 +82,11 @@ const ModalDetailTask = ({
   const id = open ? "settings-popover" : undefined;
   const [evidencesChecked, setEvidencesChecked] = useState(task.is_evidence);
   const myTags = tags.filter((u) => task.tags!.includes(u.id!));
+  const allProjectTasks = project.columns?.flatMap((column) => column.tasks || []) || [];
+  const relatedTaskNames = allProjectTasks
+    .filter((projectTask) => task.dependencies?.includes(projectTask.id!))
+    .map((projectTask) => projectTask.name)
+    .filter(Boolean);
   // const isAssigned = task.assign?.includes(user!.id) || (task.active===false && task.in_charge!.id === user?.id);
 
   const [modalStates, setModalStates] = useState<{
@@ -195,14 +200,19 @@ const ModalDetailTask = ({
       label: "Fecha de Finalización",
       value: dayjs(task.end_date).format("DD-MM-YYYY"),
     },
-    { label: "prueba", value: task.content },
+    {
+      label: "prueba",
+      value: relatedTaskNames.length
+        ? relatedTaskNames.join(", ")
+        : "Sin tareas relacionadas",
+    },
   ];
 
   const optionsPopover = [
     {
       icon: <EditIcon sx={{ mr: 1, color: "text.primary" }} />,
       labelKey: "Editar tarea",
-      onClick: canEdit ? handleClickEdit : undefined,
+      onClick: canEdit ? handleClickEdit : null,
       disabled: !canEdit,
     },
     {
@@ -379,14 +389,14 @@ const ModalDetailTask = ({
           </Typography>
 
           {task.assign && task.assign.length > 0 ? (
-            <Stack direction="column" spacing={1}>
+            <Stack direction="row" spacing={1}>
               {users
                 .filter((u) => task.assign?.includes(u.id))
                 .map((user: UserModel) => (
                   <Chip
                     key={user.id}
                     avatar={
-                      <Avatar src={`http://127.0.0.1:8000/${user.photo}`}>
+                      <Avatar src={user.photo}>
                         {!user.photo &&
                           `${user.first_name[0]}${user.last_name[0]}`}
                       </Avatar>
@@ -538,7 +548,7 @@ const ModalDetailTask = ({
           onClose={handleModalClose}
           widthModal="900px"
         >
-          <CommetsForm
+          <CommentsForm
             onRefresh={handleRefreshDataEvidences}
             onClose={handleModalClose}
             evidence={evidence}

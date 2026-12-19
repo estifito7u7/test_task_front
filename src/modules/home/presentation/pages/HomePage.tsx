@@ -1,58 +1,46 @@
-import React, { useRef, useState, useEffect } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Avatar,
   Box,
-  Typography,
-  Grid,
   Card,
   CardContent,
-  IconButton,
-  Tooltip,
-  useTheme,
   Chip,
-  Avatar,
+  Grid,
+  IconButton,
   Paper,
+  Tooltip,
+  Typography,
+  useTheme,
+  LinearProgress,
+  Skeleton,
 } from "@mui/material";
 import {
   ArrowDownward,
+  ArrowUpward,
   CheckCircle,
   Pending,
-  Work,
   Timeline,
+  Work,
 } from "@mui/icons-material";
 import Lottie from "lottie-react";
 import {
-  PieChart,
-  Pie,
+  CartesianGrid,
   Cell,
-  ResponsiveContainer,
-  LineChart,
   Line,
+  LineChart,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip as ChartTooltip,
   XAxis,
   YAxis,
-  Tooltip as ChartTooltip,
-  CartesianGrid,
 } from "recharts";
 import animationData from "../components/prueba.json";
 import projectService from "@/modules/projects/application/services/ProjectService";
 import { DashboardStatsProjects } from "@/modules/projects/domain/models/DashboarStatsProjects";
 
-// Datos ejemplo
-const pieData = [
-  { name: "Completadas", value: 48 },
-  { name: "Pendientes", value: 12 },
-  { name: "En Progreso", value: 8 },
-];
-const COLORS = ["#4caf50", "#f44336", "#ff9800"];
-
-const lineData = [
-  { name: "Lun", tareas: 5 },
-  { name: "Mar", tareas: 8 },
-  { name: "Mié", tareas: 6 },
-  { name: "Jue", tareas: 10 },
-  { name: "Vie", tareas: 12 },
-  { name: "Sáb", tareas: 4 },
-  { name: "Dom", tareas: 7 },
-];
+const COLORS = ["#16a34a", "#f59e0b", "#ef4444", "#0ea5e9"];
+const SECTIONS = ["home", "dashboard"];
 
 const HomeDashboard = () => {
   const theme = useTheme();
@@ -61,12 +49,10 @@ const HomeDashboard = () => {
   const [stats, setStats] = useState<DashboardStatsProjects | null>(null);
   const isScrolling = useRef(false);
 
-  const sections = ["home", "dashboard"];
-
   const scrollToSection = (index: number) => {
     if (!containerRef.current) return;
     containerRef.current.scrollTo({
-      top: index * window.innerHeight,
+      top: index * containerRef.current.clientHeight,
       behavior: "smooth",
     });
     setCurrentSection(index);
@@ -76,31 +62,29 @@ const HomeDashboard = () => {
     try {
       const res = await projectService.getDashboardProjects();
       setStats(res);
-    
-    } catch (e) {
-      console.error(e);
+    } catch (error) {
+      console.error(error);
     }
   };
 
-  // Manejo del scroll con la rueda del mouse
-  const handleWheel = (e: WheelEvent) => {
-    if (isScrolling.current) return;
+  const handleWheel = useCallback(
+    (e: WheelEvent) => {
+      if (isScrolling.current) return;
 
-    if (e.deltaY > 0 && currentSection < sections.length - 1) {
-      // Scroll hacia abajo
-      isScrolling.current = true;
-      scrollToSection(currentSection + 1);
-    } else if (e.deltaY < 0 && currentSection > 0) {
-      // Scroll hacia arriba
-      isScrolling.current = true;
-      scrollToSection(currentSection - 1);
-    }
+      if (e.deltaY > 0 && currentSection < SECTIONS.length - 1) {
+        isScrolling.current = true;
+        scrollToSection(currentSection + 1);
+      } else if (e.deltaY < 0 && currentSection > 0) {
+        isScrolling.current = true;
+        scrollToSection(currentSection - 1);
+      }
 
-    // Liberar bloqueo después de la animación
-    setTimeout(() => {
-      isScrolling.current = false;
-    }, 800);
-  };
+      setTimeout(() => {
+        isScrolling.current = false;
+      }, 800);
+    },
+    [currentSection]
+  );
 
   useEffect(() => {
     const container = containerRef.current;
@@ -110,11 +94,40 @@ const HomeDashboard = () => {
     return () => {
       container?.removeEventListener("wheel", handleWheel);
     };
-  }, [currentSection]);
+  }, [handleWheel]);
 
   useEffect(() => {
     getDashboardProjects();
   }, []);
+
+  const kpiItems = stats
+    ? [
+        {
+          title: "Pendientes",
+          value: stats.pending_tasks,
+          color: theme.palette.error.main,
+          icon: <Pending />,
+        },
+        {
+          title: "Completadas",
+          value: stats.completed_tasks,
+          color: theme.palette.success.main,
+          icon: <CheckCircle />,
+        },
+        {
+          title: "En progreso",
+          value: stats.in_progress_tasks,
+          color: theme.palette.warning.main,
+          icon: <Timeline />,
+        },
+        {
+          title: "Proyectos Activos",
+          value: stats.active_projects,
+          color: theme.palette.info.main,
+          icon: <Work />,
+        },
+      ]
+    : [];
 
   return (
     <Box
@@ -122,12 +135,11 @@ const HomeDashboard = () => {
       sx={{
         height: "84vh",
         width: "100%",
-        overflow: "hidden", // controlamos el scroll manual
+        overflow: "hidden",
         scrollSnapType: "y mandatory",
         position: "relative",
       }}
     >
-      {/* Navegación por puntos */}
       <Box
         sx={{
           position: "fixed",
@@ -137,326 +149,402 @@ const HomeDashboard = () => {
           display: "flex",
           flexDirection: "column",
           zIndex: 10,
+          gap: 1,
         }}
       >
-        {sections.map((_, i) => (
-          <Box
-            key={i}
-            onClick={() => scrollToSection(i)}
-            sx={{
-              width: 12,
-              height: 12,
-              borderRadius: "50%",
-              bgcolor: currentSection === i ? "primary.main" : "grey.400",
-              mb: 2,
-              cursor: "pointer",
-              transition: "0.3s",
-            }}
-          />
+        {SECTIONS.map((_, i) => (
+          <Tooltip key={i} title={i === 0 ? "Inicio" : "Dashboard"} placement="left" arrow>
+            <Box
+              onClick={() => scrollToSection(i)}
+              sx={{
+                width: currentSection === i ? 26 : 11,
+                height: 11,
+                borderRadius: 99,
+                bgcolor: currentSection === i ? "primary.main" : "grey.400",
+                cursor: "pointer",
+                transition: "all .2s ease",
+              }}
+            />
+          </Tooltip>
         ))}
       </Box>
 
-      {/* --- Sección 1: Home con mini Kanban + Partículas --- */}
       <Box
         sx={{
           height: "84vh",
           width: "100%",
-          p: 4,
+        
           scrollSnapAlign: "start",
-          bgcolor: "background.paper",
-          borderRadius: "15px",
         }}
       >
-        <Box
+        <Paper
+          elevation={0}
           sx={{
-            height: "84vh",
-            width: "100%",
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "center",
-            alignItems: "center",
-            textAlign: "center",
-            px: 3,
-            background: `linear-gradient(135deg, ${theme.palette.primary.light}20, ${theme.palette.background.default})`,
-            position: "relative",
+            height: "100%",
+            borderRadius: 4,
+            border: "1px solid",
+            borderColor: "divider",
+            p: { xs: 2, md: 3 },
+            display: "grid",
+            gridTemplateColumns: { xs: "1fr", lg: "1.2fr 1fr" },
+            gap: 2.5,
             overflow: "hidden",
+            position: "relative",
+            "&::before": {
+              content: '""',
+              position: "absolute",
+              inset: 0,
+              background:
+                "radial-gradient(circle at 8% 16%, rgba(11,95,255,0.10), transparent 35%), radial-gradient(circle at 90% 85%, rgba(16,185,129,0.10), transparent 33%)",
+              pointerEvents: "none",
+            },
           }}
         >
-          {/* Contenido */}
-          <Lottie
-            animationData={animationData}
-            loop
-            autoplay
-            style={{
-              width: 180,
-              height: 180,
-              textAlign: "center",
-              display: "flex",
-              justifyContent: "center",
-            }}
-          />
-          <Typography
-            fontSize={42}
-            fontWeight={700}
-            color="primary.main"
-            mt={2}
-          >
-            TEST TASK
-          </Typography>
-          <Typography
-            fontSize={18}
-            mt={1}
-            color="text.secondary"
-            maxWidth={600}
-          >
-            Organiza tus proyectos, gestiona tus tareas y trabaja en equipo con
-            un flujo visual tipo Kanban.
-          </Typography>
+          <Box sx={{ display: "flex", flexDirection: "column", justifyContent: "center", zIndex: 1 }}>
+            <Chip
+              label="Workspace Kanban"
+              color="primary"
+              sx={{ width: "fit-content", fontWeight: 700, mb: 1.5 }}
+            />
+            <Typography variant="h3" sx={{ fontWeight: 800, lineHeight: 1.1 }}>
+              Bienvenido a tu panel de trabajo
+            </Typography>
+            <Typography variant="body1" color="text.secondary" sx={{ mt: 1.5, maxWidth: 620 }}>
+              Organiza proyectos, colabora con tu equipo y supervisa el avance desde
+              una vista centralizada enfocada en resultados.
+            </Typography>
 
-          {/* Mini Kanban */}
-          <Grid
-            container
-            spacing={2}
-            justifyContent="center"
-            mt={4}
-            sx={{ maxWidth: 900 }}
-          >
-            {["Pendientes", "En Progreso", "Completadas"].map((col, i) => (
-              <Grid item xs={12} sm={4} key={i}>
-                <Paper
-                  elevation={4}
-                  sx={{
-                    borderRadius: 3,
-                    p: 2,
-                    bgcolor: "background.paper",
-                    height: 220,
-                    transition: "0.3s",
-                    "&:hover": { transform: "scale(1.03)" },
-                  }}
-                >
-                  <Chip
-                    label={col}
-                    sx={{
-                      mb: 2,
-                      fontWeight: 600,
-                      bgcolor:
-                        i === 0
-                          ? theme.palette.error.main
-                          : i === 1
-                            ? theme.palette.warning.main
-                            : theme.palette.success.main,
-                      color: "#fff",
-                    }}
-                  />
-                  {[1, 2, 3].map((task) => (
-                    <Card
-                      key={task}
-                      sx={{
-                        mb: 1,
-                        p: 1,
-                        borderRadius: 2,
-                        boxShadow: 2,
-                        bgcolor:
-                          i === 0
-                            ? theme.palette.error.light
-                            : i === 1
-                              ? theme.palette.warning.light
-                              : theme.palette.success.light,
-                      }}
-                    >
-                      <Typography variant="body2">
-                        Tarea {task + i * 3}
-                      </Typography>
-                    </Card>
-                  ))}
-                </Paper>
-              </Grid>
-            ))}
-          </Grid>
-
-          {/* Botón Scroll */}
-          <Tooltip title="Ir al Dashboard" arrow>
-            <IconButton
-              onClick={() => scrollToSection(1)}
-              sx={{
-                mt: 5,
-                width: 65,
-                height: 65,
-                borderRadius: "50%",
-                bgcolor: theme.palette.primary.main,
-                color: theme.palette.primary.contrastText,
-                boxShadow: 4,
-                animation: "pulse 2s infinite",
-              }}
-            >
-              <ArrowDownward />
-            </IconButton>
-          </Tooltip>
-        </Box>
-      </Box>
-
-      {/* --- Sección 2: Dashboard --- */}
-      <Box
-        sx={{
-          height: "84vh",
-          width: "100%",
-          p: 4,
-          scrollSnapAlign: "start",
-          bgcolor: "background.paper",
-          borderRadius: "15px",
-        }}
-      >
-        <Typography variant="h4" fontWeight={700} mb={1}>
-          Dashboard
-        </Typography>
-        <Typography variant="subtitle1" color="text.secondary" mb={4}>
-          Resumen de tareas y progreso semanal
-        </Typography>
-
-   
-        {stats  && (
-          <>
-            {/* KPIs */}
-            <Grid container spacing={3} mb={4}>
+            <Grid container spacing={1.2} sx={{ mt: 2 }}>
               {[
-                {
-                  title: "Pendientes",
-                  value: stats.pending_tasks,
-                  color: "error",
-                  icon: <Pending />,
-                },
-                {
-                  title: "Completadas",
-                  value: stats.completed_tasks,
-                  color: "success",
-                  icon: <CheckCircle />,
-                },
-                {
-                  title: "Proyectos Activos",
-                  value: stats.active_projects,
-                  color: "info",
-                  icon: <Work />,
-                },
-                {
-                  title: "Progreso Global",
-                  value: stats.global_progress,
-                  color: "primary",
-                  icon: <Timeline />,
-                },
-              ].map((item, i) => (
-                <Grid item xs={12} sm={6} md={3} key={i}>
-                  <Card
+                { label: "Gestión visual", value: "Kanban + Evidencias", progress: 90 },
+                { label: "Seguimiento", value: "Estados y prioridades", progress: 82 },
+                { label: "Colaboración", value: "Comentarios en tiempo real", progress: 88 },
+              ].map((item) => (
+                <Grid item xs={12} sm={4} key={item.label}>
+                  <Paper
+                    elevation={0}
                     sx={{
-                      borderRadius: 3,
-                      p: 2,
-                      boxShadow: 3,
-                      textAlign: "center",
-                      bgcolor: "background.paper",
-                      transition: "0.3s",
-                      "&:hover": {
-                        transform: "translateY(-6px)",
-                        boxShadow: 6,
-                      },
+                      p: 1.25,
+                      borderRadius: 2.5,
+                      border: "1px solid",
+                      borderColor: "divider",
+                      height: "100%",
                     }}
                   >
-                    <CardContent>
-                      <Avatar
-                        sx={{
-                          bgcolor: `${item.color}.light`,
-                          color: `${item.color}.dark`,
-                          width: 50,
-                          height: 50,
-                          mx: "auto",
-                          mb: 2,
-                        }}
-                      >
-                        {item.icon}
-                      </Avatar>
-                      <Typography variant="h6">{item.title}</Typography>
-                      <Typography variant="h4" fontWeight={700}>
-                        {item.value}
-                      </Typography>
-                      <Chip
-                        size="small"
-                        label="Última semana"
-                        sx={{
-                          mt: 1,
-                          bgcolor: `${item.color}.light`,
-                          color: `${item.color}.dark`,
-                        }}
-                      />
-                    </CardContent>
-                  </Card>
+                    <Typography variant="caption" color="text.secondary">
+                      {item.label}
+                    </Typography>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                      {item.value}
+                    </Typography>
+                    <LinearProgress
+                      variant="determinate"
+                      value={item.progress}
+                      sx={{ mt: 1, height: 6, borderRadius: 999 }}
+                    />
+                  </Paper>
                 </Grid>
               ))}
             </Grid>
 
-            {/* Gráficos */}
-            <Grid container spacing={3}>
-              {/* Pie Chart */}
-              <Grid item xs={12} md={6}>
-                <Card sx={{ borderRadius: 3, boxShadow: 3, p: 3 }}>
-                  <Typography variant="h6" mb={2} fontWeight={600}>
-                    Distribución de Tareas
-                  </Typography>
-                  <ResponsiveContainer width="100%" height={280}>
-                    <PieChart>
-                      <Pie
-                        data={stats.pie_data}
-                        cx="50%"
-                        cy="50%"
-                        outerRadius={100}
-                        fill="#8884d8"
-                        dataKey="value"
-                        label
-                      >
-                        {stats.pie_data.map((_, index) => (
-                          <Cell
-                            key={`cell-${index}`}
-                            fill={COLORS[index % COLORS.length]}
-                          />
-                        ))}
-                      </Pie>
-                    </PieChart>
-                  </ResponsiveContainer>
-                </Card>
-              </Grid>
+            <Tooltip title="Ir al Dashboard" arrow>
+              <IconButton
+                onClick={() => scrollToSection(1)}
+                sx={{
+                  mt: 2.5,
+                  width: 52,
+                  height: 52,
+                  borderRadius: "50%",
+                  bgcolor: theme.palette.primary.main,
+                  color: theme.palette.primary.contrastText,
+                  boxShadow: "0 6px 16px rgba(11,95,255,0.28)",
+                  "&:hover": { bgcolor: theme.palette.primary.dark },
+                }}
+              >
+                <ArrowDownward />
+              </IconButton>
+            </Tooltip>
+          </Box>
 
-              {/* Line Chart */}
+          <Paper
+            elevation={0}
+            sx={{
+              borderRadius: 3,
+              border: "1px solid",
+              borderColor: "divider",
+              p: 2,
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "center",
+              alignItems: "center",
+              bgcolor: "transparent",
+              zIndex: 1,
+            }}
+          >
+            <Lottie
+              animationData={animationData}
+              loop
+              autoplay
+              style={{ width: "100%", maxWidth: 380, height: 250 }}
+            />
+            <Typography variant="h5" sx={{ fontWeight: 800, mt: 0.5 }}>
+              TEST TASK
+            </Typography>
+            <Typography variant="body2" color="text.secondary" textAlign="center">
+              Plataforma para gestionar tareas con claridad y control.
+            </Typography>
+            <Box
+              sx={{
+                mt: 1.5,
+                width: "100%",
+                display: "grid",
+                gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                gap: 1,
+              }}
+            >
+              <Paper
+                elevation={0}
+                sx={{
+                  p: 1,
+                  borderRadius: 2,
+                  border: "1px solid",
+                  borderColor: "divider",
+                  textAlign: "center",
+                }}
+              >
+                <Typography variant="caption" color="text.secondary">
+                  Productividad
+                </Typography>
+                <Typography variant="subtitle1" fontWeight={800}>
+                  +27%
+                </Typography>
+              </Paper>
+              <Paper
+                elevation={0}
+                sx={{
+                  p: 1,
+                  borderRadius: 2,
+                  border: "1px solid",
+                  borderColor: "divider",
+                  textAlign: "center",
+                }}
+              >
+                <Typography variant="caption" color="text.secondary">
+                  Tareas activas
+                </Typography>
+                <Typography variant="subtitle1" fontWeight={800}>
+                  {stats?.in_progress_tasks ?? "-"}
+                </Typography>
+              </Paper>
+            </Box>
+          </Paper>
+        </Paper>
+      </Box>
+
+      <Box
+        sx={{
+          height: "84vh",
+          width: "100%",
+          p: { xs: 1, md: 1.25 },
+          scrollSnapAlign: "start",
+        }}
+      >
+        <Paper
+          elevation={0}
+          sx={{
+            height: "100%",
+            borderRadius: 4,
+            border: "1px solid",
+            borderColor: "divider",
+            p: { xs: 1.25, md: 1.75 },
+            overflow: "auto",
+          }}
+        >
+          <Box
+            sx={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: { xs: "flex-start", md: "center" },
+              flexDirection: { xs: "column", md: "row" },
+              mb: 2,
+              gap: 1,
+            }}
+          >
+            <Box>
+              <Typography variant="h4" sx={{ fontWeight: 800 }}>
+                Dashboard
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                Resumen ejecutivo de tareas y ritmo semanal
+              </Typography>
+            </Box>
+            {stats && (
+              <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+                <Chip
+                  color="primary"
+                  label={`Progreso global: ${stats.global_progress}`}
+                  sx={{ fontWeight: 700 }}
+                />
+                <Chip
+                  variant="outlined"
+                  label="Actualizado en tiempo real"
+                  sx={{ fontWeight: 600 }}
+                />
+                <IconButton
+                  size="small"
+                  onClick={() => scrollToSection(0)}
+                  sx={{ border: "1px solid", borderColor: "divider", borderRadius: 2 }}
+                >
+                  <ArrowUpward fontSize="small" />
+                </IconButton>
+              </Box>
+            )}
+          </Box>
+
+          {!stats ? (
+            <Grid container spacing={2}>
               <Grid item xs={12} md={6}>
-                <Card sx={{ borderRadius: 3, boxShadow: 3, p: 3 }}>
-                  <Typography variant="h6" mb={2} fontWeight={600}>
-                    Tareas por Día
-                  </Typography>
-                  <ResponsiveContainer width="100%" height={280}>
-                    <LineChart data={stats.week_tasks}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#e0e0e0" />
-                      <XAxis dataKey="name" />
-                      <YAxis />
-                      <ChartTooltip />
-                      <Line
-                        type="monotone"
-                        dataKey="tareas"
-                        stroke={theme.palette.primary.main}
-                        strokeWidth={3}
-                        dot={{ r: 5 }}
-                      />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </Card>
+                <Skeleton variant="rounded" height={130} />
+              </Grid>
+              <Grid item xs={12} md={6}>
+                <Skeleton variant="rounded" height={130} />
+              </Grid>
+              <Grid item xs={12} md={6}>
+                <Skeleton variant="rounded" height={360} />
+              </Grid>
+              <Grid item xs={12} md={6}>
+                <Skeleton variant="rounded" height={360} />
               </Grid>
             </Grid>
-          </>
-        )}
+          ) : (
+            <>
+              <Grid container spacing={2} mb={2}>
+                {kpiItems.map((item) => (
+                  <Grid item xs={12} sm={6} md={3} key={item.title}>
+                    <Card
+                      sx={{
+                        borderRadius: 3,
+                        border: "1px solid",
+                        borderColor: "divider",
+                        boxShadow: "none",
+                        transition: "all .2s ease",
+                        "&:hover": {
+                          transform: "translateY(-2px)",
+                          boxShadow: "0 8px 18px rgba(15,23,42,0.08)",
+                        },
+                      }}
+                    >
+                      <CardContent>
+                        <Avatar
+                          sx={{
+                            bgcolor: `${item.color}20`,
+                            color: item.color,
+                            width: 44,
+                            height: 44,
+                            mb: 1.5,
+                          }}
+                        >
+                          {item.icon}
+                        </Avatar>
+                        <Typography variant="body2" color="text.secondary">
+                          {item.title}
+                        </Typography>
+                        <Typography variant="h4" sx={{ fontWeight: 800 }}>
+                          {item.value}
+                        </Typography>
+                        <Chip
+                          size="small"
+                          label="Últimos 7 días"
+                          sx={{ mt: 1, bgcolor: `${item.color}1A`, color: item.color }}
+                        />
+                      </CardContent>
+                    </Card>
+                  </Grid>
+                ))}
+              </Grid>
+
+              <Grid container spacing={2}>
+                <Grid item xs={12} lg={6}>
+                  <Card
+                    sx={{
+                      borderRadius: 3,
+                      border: "1px solid",
+                      borderColor: "divider",
+                      boxShadow: "none",
+                      height: "100%",
+                      backgroundColor: "background.paper",
+                    }}
+                  >
+                    <CardContent>
+                      <Typography variant="h6" sx={{ fontWeight: 700, mb: 1 }}>
+                        Distribución de Tareas
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                        Balance actual por estado operativo del equipo
+                      </Typography>
+                      <ResponsiveContainer width="100%" height={340}>
+                        <PieChart>
+                          <Pie
+                            data={stats.pie_data}
+                            cx="50%"
+                            cy="50%"
+                            innerRadius={55}
+                            outerRadius={100}
+                            dataKey="value"
+                            label
+                          >
+                            {stats.pie_data.map((_, index) => (
+                              <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                            ))}
+                          </Pie>
+                          <ChartTooltip />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </CardContent>
+                  </Card>
+                </Grid>
+
+                <Grid item xs={12} lg={6}>
+                  <Card
+                    sx={{
+                      borderRadius: 3,
+                      border: "1px solid",
+                      borderColor: "divider",
+                      boxShadow: "none",
+                      height: "100%",
+                      backgroundColor: "background.paper",
+                    }}
+                  >
+                    <CardContent>
+                      <Typography variant="h6" sx={{ fontWeight: 700, mb: 1 }}>
+                        Tareas por Día
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                        Tendencia semanal de carga y ejecución
+                      </Typography>
+                      <ResponsiveContainer width="100%" height={340}>
+                        <LineChart data={stats.week_tasks}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                          <XAxis dataKey="name" />
+                          <YAxis />
+                          <ChartTooltip />
+                          <Line
+                            type="monotone"
+                            dataKey="tareas"
+                            stroke={theme.palette.primary.main}
+                            strokeWidth={3}
+                            dot={{ r: 4 }}
+                          />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </CardContent>
+                  </Card>
+                </Grid>
+              </Grid>
+            </>
+          )}
+        </Paper>
       </Box>
-      {/* Animaciones CSS */}
-      <style>{`
-        @keyframes pulse {
-          0% { transform: scale(1); }
-          50% { transform: scale(1.1); }
-          100% { transform: scale(1); }
-        }
-      `}</style>
     </Box>
   );
 };

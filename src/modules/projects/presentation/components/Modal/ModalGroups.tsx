@@ -24,32 +24,11 @@ import CheckIcon from "@mui/icons-material/Check";
 import { notify } from "@/core/ui/components/NotifyToast";
 import { useSelector } from "react-redux";
 import { RootState } from "@/main/store/store";
-import axios from "axios";
-
-const API_URL = "http://localhost:8000/api";
-
-interface Group {
-  id: number;
-  name: string;
-  code: string;
-  members: {
-    id: number;
-    first_name: string;
-    last_name: string;
-    email: string;
-    photo?: string;
-  }[];
-  member_count: number;
-  created_by: { id: number; first_name: string; last_name: string };
-}
-
-interface SuggestedUser {
-  id: number;
-  name: string;
-  email: string;
-  photo: string | null;
-  role: string;
-}
+import groupsService from "@/modules/projects/application/services/GroupsService";
+import { GroupModel } from "@/modules/projects/domain/models/GroupModel";
+import { GroupSuggestedUserModel } from "@/modules/projects/domain/models/GroupSuggestedUserModel";
+import { eventBus } from "@/core/events/EventBus";
+import { EVENTS } from "@/core/types/EventsTypes";
 
 interface Props {
   onClose: () => void;
@@ -58,10 +37,11 @@ interface Props {
 const ModalGroups = ({ onClose }: Props) => {
   const token = useSelector((state: RootState) => state.auth.access);
   const currentUserId = useSelector((state: RootState) => state.auth.user?.id);
-
-  const [groups, setGroups] = useState<Group[]>([]);
-  const [suggestedUsers, setSuggestedUsers] = useState<SuggestedUser[]>([]);
-  const [selectedGroup, setSelectedGroup] = useState<Group | null>(null);
+  const [groups, setGroups] = useState<GroupModel[]>([]);
+  const [suggestedUsers, setSuggestedUsers] = useState<
+    GroupSuggestedUserModel[]
+  >([]);
+  const [selectedGroup, setSelectedGroup] = useState<GroupModel | null>(null);
   const [searchUsers, setSearchUsers] = useState("");
   const [groupCode, setGroupCode] = useState("");
   const [joinCode, setJoinCode] = useState("");
@@ -75,8 +55,8 @@ const ModalGroups = ({ onClose }: Props) => {
   } | null>(null);
 
   // useRef para estado real en tiempo real
-  const groupsRef = useRef<Group[]>([]);
-  const selectedGroupRef = useRef<Group | null>(null);
+  const groupsRef = useRef<GroupModel[]>([]);
+  const selectedGroupRef = useRef<GroupModel | null>(null);
 
   useEffect(() => {
     groupsRef.current = groups;
@@ -88,7 +68,7 @@ const ModalGroups = ({ onClose }: Props) => {
   const openMenu = (
     event: React.MouseEvent<HTMLElement>,
     type: "group" | "member",
-    id: number
+    id: number,
   ) => {
     event.stopPropagation();
     setAnchorEl(event.currentTarget);
@@ -100,9 +80,9 @@ const ModalGroups = ({ onClose }: Props) => {
     setMenuContext(null);
   };
 
-  const updateGroupInList = useCallback((updatedGroup: Group) => {
+  const updateGroupInList = useCallback((updatedGroup: GroupModel) => {
     setGroups((prev) =>
-      prev.map((g) => (g.id === updatedGroup.id ? updatedGroup : g))
+      prev.map((g) => (g.id === updatedGroup.id ? updatedGroup : g)),
     );
   }, []);
 
@@ -110,16 +90,13 @@ const ModalGroups = ({ onClose }: Props) => {
     setGroups((prev) => prev.filter((g) => g.id !== groupId));
   }, []);
 
-  const fetchGroups = async () => {
+  const getGroups = async () => {
     if (!token) return;
     try {
       setLoading(true);
-      const res = await axios.get(`${API_URL}/groups/`, {
-        headers: { Authorization: `JWT ${token}` },
-      });
-      const data = res.data.results || res.data;
-      setGroups(data);
-      return data;
+      const res = await groupsService.getGroups();
+      setGroups(res.results);
+      return res.results;
     } catch (err) {
       notify.error("Error al cargar grupos");
       return groupsRef.current;
@@ -128,61 +105,74 @@ const ModalGroups = ({ onClose }: Props) => {
     }
   };
 
-  const fetchSuggestedUsers = async () => {
+  const getSuggestedUsers = async () => {
     if (!token) return;
     try {
-      const res = await axios.get(`${API_URL}/groups/suggested_users/`, {
-        headers: { Authorization: `JWT ${token}` },
-      });
-      setSuggestedUsers(res.data);
+      const res = await groupsService.getGroupsSuggestedUsers();
+      setSuggestedUsers(res);
     } catch (err) {
-      console.log("No hay sugerencias");
+      notify.error("No hay sugerencias");
     }
   };
 
   useEffect(() => {
-    if (token) {
-      fetchGroups();
-      fetchSuggestedUsers();
-    }
-  }, [token]);
+    getGroups();
+    getSuggestedUsers();
+  }, []);
 
-  // LISTENER FINAL QUE NUNCA FALLA → TIEMPO REAL PERFECTO
-  // ESTE ES EL QUE NUNCA FALLA → USA useRef + dependencias correctas
-  useEffect(() => {
-    const handleGroupChange = async () => {
-      // ... todo tu código original ...
-    };
-    window.addEventListener("groups-updated", handleGroupChange);
-    return () =>
-      window.removeEventListener("groups-updated", handleGroupChange);
-  }, [token]);
+  
 
-  // ← AQUÍ AGREGAS ESTE NUEVO useEffect (NADA MÁS)
-  useEffect(() => {
-    const handleGlobalRefresh = () => {
-      console.log("groups-data-refreshed → recarga global desde App.tsx");
-      fetchGroups();
-      if (selectedGroup?.id) {
-        axios
-          .get(`${API_URL}/groups/${selectedGroup.id}/`, {
-            headers: { Authorization: `JWT ${token}` },
-          })
-          .then((res) => {
-            setSelectedGroup(res.data);
-            setGroupCode(res.data.code || "");
-          })
-          .catch(() => {
-            setSelectedGroup(null);
-            setGroupCode("");
-          });
+useEffect(() => {
+
+  const handleGroupsUpdated = async () => {
+
+    const updatedGroups = await getGroups();
+
+    if (!updatedGroups) return;
+
+    const currentSelected = selectedGroupRef.current;
+
+    if (currentSelected?.id) {
+
+      const fresh = updatedGroups.find(
+
+        (g) => g.id === currentSelected.id
+
+      );
+
+      if (fresh) {
+
+        setSelectedGroup(fresh);
+
+        setGroupCode(fresh.code);
+
       }
-    };
 
-    window.addEventListener("groups-data-refreshed", handleGlobalRefresh);
-    return () =>
-      window.removeEventListener("groups-data-refreshed", handleGlobalRefresh);
-  }, [token, selectedGroup?.id]);
+      else {
+
+        setSelectedGroup(null);
+
+        setGroupCode("");
+
+      }
+
+    }
+
+  };
+
+  eventBus.on(EVENTS.GROUPS_UPDATED, handleGroupsUpdated);
+
+  return () => {
+
+    eventBus.off(EVENTS.GROUPS_UPDATED, handleGroupsUpdated);
+
+  };
+
+}, []);
+
+
+
+
 
   useEffect(() => {
     setGroupCode(selectedGroup?.code || "");
@@ -205,16 +195,9 @@ const ModalGroups = ({ onClose }: Props) => {
 
     try {
       if (selectedGroup.id) {
-        // Editar (ya lo manejas en handleSaveName)
         return;
       } else {
-        const res = await axios.post(
-          `${API_URL}/groups/`,
-          { name: selectedGroup.name },
-          {
-            headers: { Authorization: `JWT ${token}` },
-          }
-        );
+        const res = await groupsService.postGroup(selectedGroup);
         notify.success(`¡Grupo creado! Código: ${res.data.code}`);
         setGroups((prev) => [...prev, res.data]);
         setSelectedGroup(res.data);
@@ -235,13 +218,7 @@ const ModalGroups = ({ onClose }: Props) => {
     updateGroupInList(updatedGroup);
 
     try {
-      await axios.patch(
-        `${API_URL}/groups/${selectedGroup.id}/`,
-        { name: newName },
-        {
-          headers: { Authorization: `JWT ${token}` },
-        }
-      );
+      await groupsService.putGroup(selectedGroup.id!, newName);
       notify.success("Nombre actualizado");
     } catch (err: any) {
       notify.error("Error al guardar");
@@ -255,19 +232,12 @@ const ModalGroups = ({ onClose }: Props) => {
   const handleJoinByCode = async () => {
     if (!joinCode.trim()) return;
     try {
-      const res = await axios.post(
-        `${API_URL}/groups/join_by_code/`,
-        {
-          code: joinCode.trim().toUpperCase(),
-        },
-        { headers: { Authorization: `JWT ${token}` } }
-      );
-
+      const code = joinCode.trim().toUpperCase();
+      const res = await groupsService.postGroupJoinByCode(code);
       notify.success(res.data.message || "¡Te uniste al grupo!");
       setJoinCode("");
-
       if (res.data.group) {
-        const joinedGroup: Group = res.data.group;
+        const joinedGroup: GroupModel = res.data.group;
         setGroups((prev) => {
           const exists = prev.some((g) => g.id === joinedGroup.id);
           return exists
@@ -282,6 +252,20 @@ const ModalGroups = ({ onClose }: Props) => {
     }
   };
 
+  const handleInvitedUser = async (user: GroupSuggestedUserModel) => {
+    if (!selectedGroup?.id) {
+      notify.error("Primero crea o selecciona un grupo");
+      return;
+    }
+
+    try {
+      await groupsService.postInvidedJoinByUser( selectedGroup.id!,user.id!);
+      notify.success(`Invitación enviada a ${user.name.split(" ")[0]}`);
+    } catch (err: any) {
+      notify.error(err.response?.data?.message || "Error al invitar");
+    }
+  };
+
   const handleDeleteGroup = async () => {
     if (
       !selectedGroup?.id ||
@@ -289,9 +273,7 @@ const ModalGroups = ({ onClose }: Props) => {
     )
       return;
     try {
-      await axios.delete(`${API_URL}/groups/${selectedGroup.id}/`, {
-        headers: { Authorization: `JWT ${token}` },
-      });
+      await groupsService.deleteGroup(selectedGroup.id!);
       notify.success("Grupo eliminado");
       removeGroupFromList(selectedGroup.id);
       setSelectedGroup(null);
@@ -315,17 +297,11 @@ const ModalGroups = ({ onClose }: Props) => {
     updateGroupInList(updatedGroup);
 
     try {
-      await axios.post(
-        `${API_URL}/groups/${selectedGroup.id}/remove_member/`,
-        { user_id: memberId },
-        {
-          headers: { Authorization: `JWT ${token}` },
-        }
-      );
+      await groupsService.deleteGroupMember(selectedGroup.id! , memberId!);
       notify.success("Miembro removido");
     } catch (err) {
       notify.error("Error al remover");
-      fetchGroups();
+      getGroups();
     }
     closeMenu();
   };
@@ -352,7 +328,7 @@ const ModalGroups = ({ onClose }: Props) => {
           alignItems="center"
           mb={3}
         >
-          <Typography variant="h6" fontWeight={700}>
+          <Typography variant="h6" fontWeight={600} color="primary">
             Unirse por código
           </Typography>
           <IconButton onClick={onClose}>
@@ -375,7 +351,8 @@ const ModalGroups = ({ onClose }: Props) => {
         >
           Entrar al grupo
         </Button>
-        <Typography variant="h6" fontWeight={700} mt={4} mb={2}>
+
+        <Typography variant="h6" fontWeight={700} mt={4} mb={2} color="primary">
           Sugeridos
         </Typography>
         <TextField
@@ -394,7 +371,7 @@ const ModalGroups = ({ onClose }: Props) => {
         <Stack spacing={2}>
           {suggestedUsers
             .filter((u) =>
-              u.name.toLowerCase().includes(searchUsers.toLowerCase())
+              u.name.toLowerCase().includes(searchUsers.toLowerCase()),
             )
             .slice(0, 8)
             .map((user) => (
@@ -411,25 +388,7 @@ const ModalGroups = ({ onClose }: Props) => {
                   "&:active": { borderColor: "primary.main" },
                 }}
                 onClick={async () => {
-                  if (!selectedGroup?.id) {
-                    notify.error("Primero crea o selecciona un grupo");
-                    return;
-                  }
-
-                  try {
-                    await axios.post(
-                      `${API_URL}/groups/${selectedGroup.id}/invite_member/`,
-                      { user_id: user.id },
-                      { headers: { Authorization: `JWT ${token}` } }
-                    );
-                    notify.success(
-                      `Invitación enviada a ${user.name.split(" ")[0]}`
-                    );
-                  } catch (err: any) {
-                    notify.error(
-                      err.response?.data?.message || "Error al invitar"
-                    );
-                  }
+                  handleInvitedUser(user);
                 }}
               >
                 <Stack direction="row" spacing={2} alignItems="center">
@@ -467,9 +426,10 @@ const ModalGroups = ({ onClose }: Props) => {
             justifyContent="space-between"
             alignItems="center"
           >
-            <Typography variant="h5" fontWeight={700}>
+            <Typography variant="h6" fontWeight={600} color="primary">
               Mis Grupos
             </Typography>
+
             <Button
               variant="contained"
               startIcon={<AddIcon />}
@@ -762,10 +722,10 @@ const ModalGroups = ({ onClose }: Props) => {
                             alignItems="center"
                           >
                             <Avatar
-                              src={member.photo || undefined}
+                              src={member.photo}
                               sx={{ width: 48, height: 48 }}
                             >
-                              {member.first_name[0]}
+                              {/* {member.first_name[0]} */}
                             </Avatar>
                             <Box>
                               <Typography fontWeight={600}>

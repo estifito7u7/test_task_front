@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Box, Typography, Fab, Paper, SpeedDial, SpeedDialAction } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
@@ -35,7 +35,10 @@ interface ImportResult {
 
 const KANBAN_HEIGHT = "700px";
 const STAGING_HEIGHT = "180px";
-const MAX_COLUMNS = 9;
+const IMPORT_ACTIONS: ImportAction[] = [
+  { icon: <span>📄</span>, name: "TXT", type: "txt" },
+  { icon: <span>📊</span>, name: "Excel/ODS", type: "excel" },
+];
 
 const TemplatePageCreate: React.FC = () => {
   // ESTADOS TIPADOS
@@ -44,8 +47,8 @@ const TemplatePageCreate: React.FC = () => {
   const [editingColumnId, setEditingColumnId] = useState<string | null>(null);
   const [editingValue, setEditingValue] = useState<string>("");
   const [template, setTemplate] = useState<TemplateModel | undefined>(undefined);
-  const [isDraggingItem, setIsDraggingItem] = useState<boolean>(false);
   const [open, setOpen] = useState<boolean>(false);
+  const isDraggingRef = useRef<boolean>(false);
   const [modalStates, setModalStates] = useState<{
     modal_create_template: boolean;
   }>({
@@ -60,18 +63,12 @@ const TemplatePageCreate: React.FC = () => {
   const hasKanbanColumns = kanbanColumns.length > 0;
   const isSpeedDialDisabled = hasKanbanColumns;
 
-  const actions: ImportAction[] = [
-    { icon: <span>📄</span>, name: 'TXT', type: 'txt' },
-    { icon: <span>📊</span>, name: 'Excel/ODS', type: 'excel' },
-  ];
-
   // 🆕 FUNCIÓN AUXILIAR: CREAR COLUMNAS TIPADA
   const createColumns = (names: string[], fileName: string): ImportResult => {
     const totalFound = names.length;
-    const limitedNames = names.slice(0, MAX_COLUMNS);
-    const imported = limitedNames.length;
+    const imported = totalFound;
 
-    const columns: Column[] = limitedNames.map((name, index) => ({
+    const columns: Column[] = names.map((name, index) => ({
       id: `${Date.now()}-${index}`,
       name: name.trim() || `Columna ${index + 1}`
     }));
@@ -90,17 +87,10 @@ const TemplatePageCreate: React.FC = () => {
     // 🔥 CAMBIO: VA DIRECTO A KANBAN COLUMNS
     setKanbanColumns(result.columns);
 
-    if (result.totalFound > MAX_COLUMNS) {
-      notify.warning(
-        `⚠️ Demasiadas columnas! Importamos ${MAX_COLUMNS} que es el máximo permitido`,
-        { variant: "warning" }
-      );
-    } else {
-      notify.success(
-        `✅ ${result.imported} columnas ${type.toUpperCase()} importadas a KANBAN (${result.method})`,
-        { variant: "success" }
-      );
-    }
+    notify.success(
+      `✅ ${result.imported} columnas ${type.toUpperCase()} importadas a KANBAN (${result.method})`
+     
+    );
 
     console.log(`📊 Import Result:`, result);
   };
@@ -133,7 +123,7 @@ const TemplatePageCreate: React.FC = () => {
           .filter((s: string) => s.length > 0);
         
         const score: number = split.length * (split.every((s: string) => s.length > 1) ? 2 : 1);
-        if (score > bestScore && split.length <= 12) {
+        if (score > bestScore) {
           bestScore = score;
           bestColumns = split;
         }
@@ -144,7 +134,7 @@ const TemplatePageCreate: React.FC = () => {
         .map((line: string) => line.trim())
         .filter((line: string) => line.length > 0);
 
-      if (verticalSplit.length > bestScore && verticalSplit.length <= 12) {
+      if (verticalSplit.length > bestScore) {
         bestColumns = verticalSplit;
       }
 
@@ -197,12 +187,12 @@ const TemplatePageCreate: React.FC = () => {
           const horizontalCols: string[] = firstRow
             ?.map((cell: any) => String(cell || '').trim())
             .filter((name: string) => name.length > 0)
-            ?.slice(0, MAX_COLUMNS) || [];
+            || [];
 
           const verticalCols: string[] = jsonData
             .map((row: any[]) => String(row[0] || '').trim())
             .filter((name: string) => name.length > 0)
-            ?.slice(0, MAX_COLUMNS) || [];
+            || [];
 
           let bestColsForSheet: string[];
           if (horizontalCols.length > verticalCols.length && 
@@ -280,26 +270,26 @@ const TemplatePageCreate: React.FC = () => {
   };
 
   // ... Resto de funciones SIN CAMBIOS ...
-  const handleCreateOnHover = (): void => {
-    if (!isDraggingItem && stagingColumns.length === 0) {
+  const handleCreateOnHover = useCallback((): void => {
+    if (!isDraggingRef.current && stagingColumns.length === 0) {
       const newColumn: Column = { 
         id: `${Date.now()}`, 
         name: "Columna" 
       };
       setStagingColumns([newColumn]);
     }
-  };
+  }, [stagingColumns.length]);
 
   const handleModalClose = (): void => {
     setModalStates((prev) => ({ ...prev, modal_create_template: false }));
   };
 
-  const handleDragStart = (): void => {
-    setIsDraggingItem(true);
-  };
+  const handleDragStart = useCallback((): void => {
+    isDraggingRef.current = true;
+  }, []);
 
-  const handleDragEnd = (result: DropResult): void => {
-    setIsDraggingItem(false);
+  const handleDragEnd = useCallback((result: DropResult): void => {
+    isDraggingRef.current = false;
     const { source, destination } = result;
     if (!destination) return;
 
@@ -328,29 +318,24 @@ const TemplatePageCreate: React.FC = () => {
       return;
     }
 
-    if (destination.droppableId === "kanban" && destinationList.length >= MAX_COLUMNS) {
-      notify.error("No puedes agregar más de 9 columnas");
-      return;
-    }
-
     const newSourceList: Column[] = sourceList.filter((_, i) => i !== source.index);
     const newDestinationList: Column[] = [...destinationList];
     newDestinationList.splice(destination.index, 0, movedItem);
 
     setList(source.droppableId, newSourceList);
     setList(destination.droppableId, newDestinationList);
-  };
+  }, [kanbanColumns, stagingColumns]);
 
-  const handleDoubleClick = (id: string, name: string): void => {
+  const handleDoubleClick = useCallback((id: string, name: string): void => {
     setEditingColumnId(id);
     setEditingValue(name);
-  };
+  }, []);
 
-  const handleChangeName = (e: React.ChangeEvent<HTMLInputElement>): void => {
+  const handleChangeName = useCallback((e: React.ChangeEvent<HTMLInputElement>): void => {
     setEditingValue(e.target.value);
-  };
+  }, []);
 
-  const handleBlurOrEnter = (): void => {
+  const handleBlurOrEnter = useCallback((): void => {
     if (editingColumnId) {
       const update = (columns: Column[]): Column[] =>
         columns.map((col: Column) =>
@@ -358,16 +343,16 @@ const TemplatePageCreate: React.FC = () => {
             ? { ...col, name: editingValue.trim() || "Columna" }
             : col
         );
-      setKanbanColumns(update(kanbanColumns));
-      setStagingColumns(update(stagingColumns));
+      setKanbanColumns((prev) => update(prev));
+      setStagingColumns((prev) => update(prev));
       setEditingColumnId(null);
     }
-  };
+  }, [editingColumnId, editingValue]);
 
-  const handleDelete = (id: string): void => {
+  const handleDelete = useCallback((id: string): void => {
     setKanbanColumns((prev: Column[]) => prev.filter((col: Column) => col.id !== id));
     setStagingColumns((prev: Column[]) => prev.filter((col: Column) => col.id !== id));
-  };
+  }, []);
 
   const handleRefreshData = (): void => {
     setStagingColumns([]);
@@ -439,7 +424,7 @@ const TemplatePageCreate: React.FC = () => {
           open={open && !isSpeedDialDisabled}
           direction="down"
         >
-          {actions.map((action: ImportAction) => (
+          {IMPORT_ACTIONS.map((action: ImportAction) => (
             <SpeedDialAction
               key={action.name}
               icon={action.icon}

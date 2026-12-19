@@ -10,6 +10,7 @@ export interface ReviewTaskRepository {
 	getReviewHistoryTasks(id:number): Promise<ReviewHistoryModel[]>;
 	getReviewHistoryTask(project_id: number ,id:number): Promise<ReviewHistoryModel>;
 	getAllfilesByProject(project_id: number ): Promise<FilesModel[]>;
+	downloadReviewReportPdf(project_id: number): Promise<Blob>;
 	postReviewHistoryTasks(id:number , data:ReviewHistoryModel): Promise<ReviewHistoryModel>;
 	postReviewTask( data:ReviewTaskSendModel): Promise<ReviewTaskSendModel>;
 	putReviewHistoryTasks(id:number, data:ReviewHistoryModel) : Promise<ReviewHistoryModel>;

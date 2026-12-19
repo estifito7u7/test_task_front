@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { DragDropContext, DropResult, DragStart } from "@hello-pangea/dnd";
 import Column from "./Column";
 import { ColumnModel } from "../../../domain/models/ColumnModel";
@@ -22,19 +22,69 @@ const Board: React.FC<BoardProps> = ({
   handleDragEnd,
 }) => {
   const [draggingFromColumnId, setDraggingFromColumnId] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const boardRef = useRef<HTMLDivElement>(null);
+
+
+
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (e.deltaY === 0) return;
+
+    const board = boardRef.current;
+    if (!board) return;
+
+
+    e.preventDefault();
+
+   
+    board.scrollLeft += e.deltaY * 1.5; 
+  
+  };
+
+  useEffect(() => {
+    const timerId = setInterval(() => {
+      setNow(Date.now());
+    }, 60000);
+
+    return () => clearInterval(timerId);
+  }, []);
 
   return (
     <Box
+      ref={boardRef}
+      onWheel={handleWheel}              
       sx={{
         display: "flex",
-        flexGrow: 1,
+        alignItems: "stretch",
         width: "100%",
         height: "100%",
-        p:"0px",
-        alignItems: "stretch",
-        gap: 2, // 👈 separa las columnas
-        overflowX: "auto", // 👈 permite scroll horizontal si hay muchas columnas
-       
+        minHeight: 0,
+        gap: 2,
+        zIndex:50,
+        overflowX: "auto",
+        overflowY: "hidden",
+        scrollBehavior: "smooth",
+        scrollbarWidth: "none",
+        msOverflowStyle: "none",
+        "&::-webkit-scrollbar": {
+          height: "0px",
+          background: "transparent",
+        },
+        "&:hover": {
+          "&::-webkit-scrollbar": {
+            height: "6px",
+          },
+        },
+        "&::-webkit-scrollbar-thumb": {
+          background: "rgba(100, 100, 100, 0.4)",
+          borderRadius: "4px",
+          "&:hover": {
+            background: "rgba(100, 100, 100, 0.7)",
+          },
+        },
+        "&::-webkit-scrollbar-track": {
+          background: "transparent",
+        },
       }}
     >
       <DragDropContext
@@ -50,7 +100,6 @@ const Board: React.FC<BoardProps> = ({
           const fromIdx = columns.findIndex(
             (c) => c.id!.toString() === draggingFromColumnId
           );
-
           const isDropDisabled =
             draggingFromColumnId !== null &&
             !(
@@ -60,16 +109,28 @@ const Board: React.FC<BoardProps> = ({
             );
 
           return (
-            <Column
+            <Box
               key={col.id}
-              columns={columns}
-              column={col}
-              index={i}
-              tags={tags}
-              handleDeleteColumn={handleDeleteColumn}
-              handleOpenModalDetailTask={handleOpenModalDetailTask}
-              isDropDisabled={!!isDropDisabled}
-            />
+              sx={{
+                display: "flex",
+                height: "100%",
+                minHeight: 0,
+                flex: columns.length <= 3 ? 1 : "0 0 30.33%",
+                minWidth: columns.length <= 3 ? 0 : "30.33%",
+                maxWidth: "100%",
+              }}
+            >
+              <Column
+                columns={columns}
+                column={col}
+                index={i}
+                now={now}
+                tags={tags}
+                handleDeleteColumn={handleDeleteColumn}
+                handleOpenModalDetailTask={handleOpenModalDetailTask}
+                isDropDisabled={!!isDropDisabled}
+              />
+            </Box>
           );
         })}
       </DragDropContext>

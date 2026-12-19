@@ -21,22 +21,24 @@ interface Props {
 }
 
 const ColumnTab = ({ project }: Props) => {
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState<Record<number, boolean>>({});
   const theme = useTheme();
   return (
      <Paper
         elevation={2}
         sx={{
           borderRadius: 3,
-          p: 4,
-          height:"78vh",
-          overflow:"scroll",
-          flexWrap: "wrap",
-          gap: 1,
+          p: { xs: 1.5, md: 2 },
+          height: "100%",
+          overflow: "auto",
+          border: "1px solid",
+          borderColor: "divider",
+          boxShadow: "none",
+          backgroundColor: "background.default",
         }}
       >
       {project.columns?.map((column: ColumnModel) => (
-        <Table key={column.id} sx={{ "& > *": { borderBottom: "unset" } }}>
+        <Table key={column.id} sx={{ "& > *": { borderBottom: "unset" }, mb: 1.5 }}>
           <TableRow sx={{ bgcolor: "background.default" }}>
             <TableCell>
               <IconButton

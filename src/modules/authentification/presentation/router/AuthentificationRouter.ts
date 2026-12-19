@@ -5,7 +5,8 @@ import { EmptyLayout } from "@/main/layouts/EmptyLayout";
 import RegisterPage from "../pages/RegisterPage";
 import ActivatePage from "../pages/ActivatePage";
 import ResetPasswordPage from "../pages/ResetPasswordPage";
-const LoginPage = lazy(() => import("../pages/LoginPage"));
+import LoginPage from "../pages/LoginPage";
+
 export const AuthentificationRoutes: page[] = [
 	{
 		layout: EmptyLayout,

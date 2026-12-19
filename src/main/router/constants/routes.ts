@@ -7,6 +7,10 @@ export const routes = {
 		path: "/dashboard",
 		name: "Home",
 	},
+	PROFILE: {
+		path: "/profile",
+		name: "Mi perfil",
+	},
 	PROJECTS: {
 		path: "/projects",
 		name: "Projects",
@@ -38,7 +42,7 @@ export const routes = {
 	},
 
 	ARCHIVED_PROJECTS: {
-		path: "/archived-projects",
+		path: "/projects/archived-projects",
 		name: "Proyectos Archivados",
 	},
 	RESET_PASSWORD: {

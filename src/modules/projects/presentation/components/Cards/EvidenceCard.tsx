@@ -13,7 +13,7 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import CommentIcon from "@mui/icons-material/Comment";
+import CommentIcon from '@mui/icons-material/Comment';
 import AddCommentIcon from "@mui/icons-material/AddComment";
 import AttachFileIcon from "@mui/icons-material/AttachFile";
 import EditIcon from "@mui/icons-material/Edit";
@@ -23,7 +23,7 @@ import { RootState } from "@/main/store/store";
 import { EvidenceModel } from "@/modules/projects/domain/models/EvidenceModel";
 import { TaskModel } from "@/modules/projects/domain/models/TaskModel";
 import { UserModel } from "@/modules/authentification/domain/models/UserModel";
-import CommetsService from "@/modules/projects/application/services/CommetsService";
+import CommentsService from "@/modules/projects/application/services/CommentsService";
 
 interface Props {
   task: TaskModel;
@@ -66,13 +66,14 @@ const EvidenceCard = ({
   const user = useSelector((state: RootState) => state.auth.user);
 
   const getComments = async () => {
-    const res = await CommetsService.getComments(evidence?.id!);
+    if (!evidence?.id) return;
+    const res = await CommentsService.getComments(evidence.id);
     setComments(res.results);
   };
 
   useEffect(() => {
     getComments();
-  }, []);
+  }, [evidence?.id]);
 
   const isEditable =
     (isAssigned || task.in_charge?.id === user?.id) && task.active === true;

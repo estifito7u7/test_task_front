@@ -6,22 +6,16 @@ import {
   Autocomplete,
   Chip,
   Grid,
-  FormHelperText,
   MenuItem,
-  InputAdornment,
-  List,
-  ListItem,
-  ListItemText,
   Paper,
   Divider,
-  ListItemAvatar,
   Avatar,
   useTheme,
   Alert,
   Tooltip,
   IconButton,
 } from "@mui/material";
-
+import GroupIcon from "@mui/icons-material/Group";
 import {
   DragDropContext,
   Droppable,
@@ -56,6 +50,8 @@ import { urlToBase64 } from "@/core/utils/coverttoUrlBase64";
 import SettingsIcon from "@mui/icons-material/Settings";
 import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
 import SaveIcon from "@mui/icons-material/Save";
+import { GroupModel } from "@/modules/projects/domain/models/GroupModel";
+import ModalImportGroup from "../Modal/ModalImportGroup";
 
 interface Props {
   handleRefreshData: () => void;
@@ -104,7 +100,11 @@ const ProjectForm = ({
   const [invitedUsers, setInvitedUsers] = useState<UserModel[]>([]);
   const [generatedCode] = useState(generateCode());
   const [selectedUserId, setSelectedUserId] = useState<number>();
-    const [activeBUtton, setActiveButon] = useState<boolean>(true);
+  const [activeBUtton, setActiveButon] = useState<boolean>(true);
+
+  const [openGroupImport, setOpenGroupImport] = useState(false);
+  const [myGroups, setMyGroups] = useState<GroupModel[]>([]); // tipo Group de tu modelo
+
   const [userPermissions, setUserPermissions] = useState<{
     [key: number]: string[];
   }>({});
@@ -122,8 +122,46 @@ const ProjectForm = ({
     start_date: "",
     end_date: "",
     permissionsInput: [],
-    active:true
+    active: true,
   };
+
+  const [selectedGroupForImport, setSelectedGroupForImport] =
+    useState<GroupModel | null>(null);
+
+  const handleImportGroup = (group: GroupModel) => {
+    setSelectedGroupForImport(group);
+  };
+
+  // En el useEffect de invitedUsers o donde sea, verifica si hay grupo seleccionado
+  useEffect(() => {
+    if (selectedGroupForImport && !isEmptyObject(project)) return; // Solo en creación
+
+    if (selectedGroupForImport) {
+      // Llamar a importGroupMembers DESDE el scope de Formik via ref o callback
+      // Pero la forma más simple es usar selectedUsers directamente
+      if (
+        selectedGroupForImport.members &&
+        selectedGroupForImport.members.length > 0
+      ) {
+        setSelectedUsers((prev) => {
+          const existingIds = new Set(prev.map((u) => u.id));
+          const newUsers = selectedGroupForImport!.members!.filter(
+            (member: UserModel) => !existingIds.has(member.id),
+          );
+
+          if (newUsers.length === 0) return prev;
+
+          const updated = [...prev, ...newUsers];
+          notify.success(
+            `Agregados ${newUsers.length} miembros de "${selectedGroupForImport!.name}"`,
+          );
+          setSelectedGroupForImport(null);
+          setOpenGroupImport(false);
+          return updated;
+        });
+      }
+    }
+  }, [selectedGroupForImport]);
 
   const validationSchema = yup.object({
     name: yup.string().required("El nombre es requerido"),
@@ -183,13 +221,11 @@ const ProjectForm = ({
 
   const fetchInvitedUsers = async (code: string) => {
     try {
-    const invited = await Http.get(
-      "http://127.0.0.1:8000/api/projects/invitations/",
-      { params: { code } }
-    );
+      const invited = await Http.get(
+        "http://127.0.0.1:8000/api/projects/invitations/",
+        { params: { code } },
+      );
 
-    console.log(invited.data)
-    console.log("caca")
       setInvitedUsers(invited.data.users);
     } catch {
       notify.error("Error al cargar usuarios invitados por código");
@@ -224,13 +260,29 @@ const ProjectForm = ({
     }
   };
 
+  const loadGroups = async () => {
+    try {
+      const res = await Http.get("http://127.0.0.1:8000/api/groups/");
+      setMyGroups(res.data.results || res.data);
+      console.log(res.data.results);
+    } catch (err) {
+      notify.error("No se pudieron cargar los grupos");
+    }
+  };
+
+  useEffect(() => {
+    if (openGroupImport && myGroups.length === 0) {
+      loadGroups();
+    }
+  }, [openGroupImport]);
+
   const handleViewPermissions = (): void => {
     setShowPermissionsGrid((prev) => !prev);
   };
 
   const handleSubmit = async (
     values: ProjectModel,
-    helpers: FormikHelpers<ProjectModel>
+    helpers: FormikHelpers<ProjectModel>,
   ) => {
     const dataToSend = {
       ...values,
@@ -279,7 +331,7 @@ const ProjectForm = ({
     project.permissions.forEach(
       (item: { user: number; permissions: string[] }) => {
         newPermissions[item.user] = item.permissions;
-      }
+      },
     );
 
     // Asignar permisos por defecto a los asignados sin permisos explícitos
@@ -298,24 +350,18 @@ const ProjectForm = ({
     setUserPermissions(newPermissions);
   }, [project, user]);
 
-
-  
-
   useEffect(() => {
     getUsers();
     getTags();
     getTemplates();
   }, []);
 
-
-
-
-
-
   useEffect(() => {
     if (!generatedCode) return;
 
-    const ws = new WebSocket(`ws://127.0.0.1:8000/ws/invitations/${generatedCode}/`);
+    const ws = new WebSocket(
+      `ws://127.0.0.1:8000/ws/invitations/${generatedCode}/`,
+    );
 
     ws.onopen = () => {
       console.log("🔌 Conectado al WebSocket de invitaciones");
@@ -348,7 +394,6 @@ const ProjectForm = ({
     };
   }, [generatedCode]);
 
-
   return (
     <Box sx={{ width: "100%" }}>
       <Formik
@@ -361,15 +406,13 @@ const ProjectForm = ({
           useEffect(() => {
             if (!isEmptyObject(project)) {
               const matchedUsers = users.filter((u) =>
-                project.assign?.includes(u.id)
+                project.assign?.includes(u.id),
               );
 
-
-              
               const loadPhotoBase64 = async () => {
                 try {
                   const matchedUsers = users.filter((u) =>
-                    project.assign?.includes(u.id)
+                    project.assign?.includes(u.id),
                   );
 
                   if (project.photo) {
@@ -400,26 +443,22 @@ const ProjectForm = ({
               }
             }
           }, [project, users]);
-useEffect(() => {
-  if (project.active !== false) return;
+          useEffect(() => {
+            if (project.active !== false) return;
 
-  if (formik.values.end_date === project.end_date) {
-    setActiveButon(false);
-  } else {
-    setActiveButon(true);
-  }
-}, [formik.values.end_date, project.end_date, project.active]);
+            if (formik.values.end_date === project.end_date) {
+              setActiveButon(false);
+            } else {
+              setActiveButon(true);
+            }
+          }, [formik.values.end_date, project.end_date, project.active]);
 
-
-
-
-          
-useEffect(() => {
-  if (!formik.values.start_date) {
-    const now = dayjs().toISOString();
-    formik.setFieldValue("start_date", now);
-  }
-}, [formik.values.start_date]);
+          useEffect(() => {
+            if (!formik.values.start_date) {
+              const now = dayjs().toISOString();
+              formik.setFieldValue("start_date", now);
+            }
+          }, [formik.values.start_date]);
           useEffect(() => {
             if (isEmptyObject(project)) {
               if (!Array.isArray(invitedUsers)) return;
@@ -432,7 +471,7 @@ useEffect(() => {
                 });
                 formik.setFieldValue(
                   "assign",
-                  combined.map((u) => u.id)
+                  combined.map((u) => u.id),
                 );
                 return combined;
               });
@@ -442,11 +481,11 @@ useEffect(() => {
           useEffect(() => {
             formik.setFieldValue(
               "assign",
-              selectedUsers.map((u) => u.id)
+              selectedUsers.map((u) => u.id),
             );
           }, [selectedUsers]);
           const handleFileChange = async (
-            event: React.ChangeEvent<HTMLInputElement>
+            event: React.ChangeEvent<HTMLInputElement>,
           ) => {
             if (event.target.files && event.target.files.length > 0) {
               const file = event.target.files[0];
@@ -461,12 +500,46 @@ useEffect(() => {
           };
           const handleDeleteChip = (userToDelete: UserModel) => () => {
             setSelectedUsers((prev) =>
-              prev.filter((u) => u.id !== userToDelete.id)
+              prev.filter((u) => u.id !== userToDelete.id),
             );
           };
 
+          const importGroupMembers = (group: GroupModel) => {
+            if (!group.members || group.members.length === 0) {
+              notify.info("Este grupo no tiene miembros");
+              return;
+            }
+
+            setSelectedUsers((prev) => {
+              const existingIds = new Set(prev.map((u) => u.id));
+              const newUsers = group.members!.filter(
+                (member: UserModel) => !existingIds.has(member.id),
+              );
+
+              if (newUsers.length === 0) {
+                notify.info(
+                  "Todos los miembros de este grupo ya están agregados",
+                );
+                return prev;
+              }
+
+              const updated = [...prev, ...newUsers];
+
+              // 👈 AHORA formik SÍ existe aquí
+              formik.setFieldValue(
+                "assign",
+                updated.map((u) => u.id),
+              );
+
+              notify.success(
+                `Se agregaron ${newUsers.length} nuevos miembros desde "${group.name}"`,
+              );
+              return updated;
+            });
+          };
+
           return (
-             <form onSubmit={formik.handleSubmit}>
+            <form onSubmit={formik.handleSubmit}>
               <Typography
                 variant="h5"
                 mb={3}
@@ -474,7 +547,6 @@ useEffect(() => {
                 fontWeight={600}
                 color="primary"
               >
-              
                 {title}
               </Typography>
               <Divider />
@@ -543,7 +615,7 @@ useEffect(() => {
                           <IconButton
                             onClick={() => {
                               navigator.clipboard.writeText(
-                                formik.values.code || ""
+                                formik.values.code || "",
                               );
                               notify.success("Código copiado");
                             }}
@@ -562,7 +634,11 @@ useEffect(() => {
                           </Typography>
                           {[...selectedUsers]
                             .sort((a, b) =>
-                              a.id === user!.id ? -1 : b.id === user!.id ? 1 : 0
+                              a.id === user!.id
+                                ? -1
+                                : b.id === user!.id
+                                  ? 1
+                                  : 0,
                             )
                             .map((option) => (
                               <Chip
@@ -580,6 +656,21 @@ useEffect(() => {
                         </Box>
                       )}
                     </Grid>
+
+                    {isEmptyObject(project) && (
+                      <Grid item xs={12}>
+                        <Button
+                          variant="outlined"
+                          color="secondary"
+                          fullWidth
+                          startIcon={<GroupIcon />}
+                          onClick={() => setOpenGroupImport(true)}
+                          sx={{ mb: 2 }}
+                        >
+                          Importar usuarios de un grupo
+                        </Button>
+                      </Grid>
+                    )}
 
                     <Grid item xs={12}>
                       <TextField
@@ -611,17 +702,17 @@ useEffect(() => {
                         groupBy={(option) => option.group}
                         getOptionLabel={(option) => `${option.name}`}
                         isOptionEqualToValue={(option, value) =>
-                          option.id === value
+                          option.id === value.id
                         }
                         value={
                           groupedTemplates.find(
-                            (t) => t.id === formik.values.template
+                            (t) => t.id === formik.values.template,
                           ) || null
                         }
                         onChange={(event, newValue) => {
                           formik.setFieldValue(
                             "template",
-                            newValue ? newValue.id : null
+                            newValue ? newValue.id : null,
                           );
                         }}
                         renderInput={(params) => (
@@ -651,7 +742,7 @@ useEffect(() => {
                           onChange={(date) =>
                             formik.setFieldValue(
                               "start_date",
-                              date?.toISOString() || ""
+                              date?.toISOString() || "",
                             )
                           }
                         />
@@ -677,7 +768,7 @@ useEffect(() => {
                           onChange={(date) =>
                             formik.setFieldValue(
                               "end_date",
-                              date?.toISOString() || ""
+                              date?.toISOString() || "",
                             )
                           }
                         />
@@ -699,21 +790,6 @@ useEffect(() => {
                         <MultiInputGroup t={t} props={formik} />
                       </Grid>
                     )}
-
-                    {/* <Grid item xs={12}>
-                      <input
-                        disabled={project.active==false}
-                        type="file"
-                        name="photo"
-                        accept="image/*"
-                        onChange={handleFileChange}
-                      />
-                      {formik.touched.photo && formik.errors.photo && (
-                        <FormHelperText error>
-                          {formik.errors.photo}
-                        </FormHelperText>
-                      )}
-                    </Grid> */}
 
                     <Grid item xs={12} sx={{ textAlign: "center" }}>
                       <input
@@ -788,47 +864,117 @@ useEffect(() => {
 
                 {/* Derecha: Usuarios asignados y permisos a la par */}
                 {showPermissionsGrid && (
-                        <Grid item xs={12} md={6} >
-                     <Grid container spacing={2} height="100%" >                     
-                      <Grid item xs={3} sx={{ height: "100%"  }} >
-                       <Paper
+                  <Grid item xs={12} md={6}>
+                    <Grid container spacing={2} height="100%">
+                      <Grid item xs={12} sm={4} sx={{ height: "100%" }}>
+                        <Paper
                           elevation={3}
                           sx={{
                             padding: 2,
                             height: "100%",
                             borderRadius: 3,
                             bgcolor: "background.paper",
+                            border: "1px solid",
+                            borderColor: "divider",
+                            textAlign: "center",
                           }}
                         >
-                          <Typography variant="h6" gutterBottom>
+                          <Typography
+                            variant="h6"
+                            gutterBottom
+                            fontWeight={700}
+                          >
                             Usuarios Asignados
                           </Typography>
-                          <List sx={{ maxHeight: "70vh", overflowY: "auto" }}>
+                          <Typography variant="caption" color="text.secondary">
+                            Selecciona un usuario para administrar sus permisos
+                          </Typography>
+                          <Box sx={{ mt: 1, mb: 1.5 }}>
+                            <Chip
+                              size="small"
+                              label={`${selectedUsers.length} usuario(s)`}
+                              color="primary"
+                              variant="outlined"
+                            />
+                          </Box>
+                          <Box
+                            sx={{
+                              mt: 1,
+                              maxHeight: "70vh",
+                              overflowX: "hidden",
+                              overflowY: "auto",
+                              display: "flex",
+                              flexDirection: "column",
+                              alignItems: "center",
+                              gap: 1,
+                              p: 0.5,
+
+                              "&::-webkit-scrollbar": { width: 6 },
+                              "&::-webkit-scrollbar-thumb": {
+                                backgroundColor: "rgba(100, 100, 100, 0.35)",
+                                borderRadius: 3,
+                              },
+                            }}
+                          >
                             {selectedUsers.map((user) => (
-                              <ListItem
+                              <Tooltip
                                 key={user.id}
-                                button
-                                selected={selectedUserId === user.id}
-                                onClick={() => handleUserClick(user.id)}
-                                sx={{
-                                  borderRadius: 2,
-                                  mb: 0.5,
-                                  "&.Mui-selected": {
-                                    bgcolor: (theme) =>
-                                      theme.palette.mode === "light"
-                                        ? theme.palette.primary.light
-                                        : theme.palette.primary.dark,
-                                    color: (theme) =>
-                                      theme.palette.mode === "light"
-                                        ? theme.palette.primary.contrastText
-                                        : theme.palette.primary.contrastText,
-                                  },
-                                }}
+                                arrow
+                                placement="right"
+                                title={
+                                  <Box sx={{ p: 0.5 }}>
+                                    <Typography
+                                      variant="subtitle2"
+                                      sx={{ fontWeight: 700 }}
+                                    >
+                                      {user.first_name} {user.last_name}
+                                    </Typography>
+                                    <Typography
+                                      variant="caption"
+                                      sx={{ display: "block", opacity: 0.9 }}
+                                    >
+                                      {user.email}
+                                    </Typography>
+                                    <Typography
+                                      variant="caption"
+                                      sx={{ display: "block", mt: 0.5 }}
+                                    >
+                                      Permisos:{" "}
+                                      {(userPermissions[user.id] || []).length}
+                                    </Typography>
+                                  </Box>
+                                }
                               >
-                                <ListItemAvatar>
+                                <Box
+                                  onClick={() => handleUserClick(user.id)}
+                                  sx={{
+                                    width: 54,
+                                    height: 54,
+                                    mx: "auto",
+                                    borderRadius: "50%",
+                                    p: 0.4,
+                                    border: "2px solid",
+                                    borderColor:
+                                      selectedUserId === user.id
+                                        ? "primary.main"
+                                        : "transparent",
+                                    bgcolor:
+                                      selectedUserId === user.id
+                                        ? "primary.50"
+                                        : "transparent",
+                                    cursor: "pointer",
+                                    transition: "all .2s ease",
+                                    "&:hover": {
+                                      transform: "translateY(-1px)",
+                                      borderColor: "primary.light",
+                                    },
+                                  }}
+                                >
                                   <Avatar
-                                    src={`http://127.0.0.1:8000${user.photo}`}
+                                    src={user.photo}
                                     sx={{
+                                      width: "100%",
+                                      height: "100%",
                                       bgcolor: (theme) =>
                                         theme.palette.mode === "light"
                                           ? theme.palette.primary.main
@@ -838,21 +984,15 @@ useEffect(() => {
                                     {user.first_name?.[0]}
                                     {user.last_name?.[0]}
                                   </Avatar>
-                                </ListItemAvatar>
-                                <ListItemText
-                                  primary={`${user.first_name} ${user.last_name}`}
-                                  secondary={user.email}
-                                  primaryTypographyProps={{ fontWeight: 500 }}
-                                  secondaryTypographyProps={{ fontSize: 12 }}
-                                />
-                              </ListItem>
+                                </Box>
+                              </Tooltip>
                             ))}
-                          </List>
+                          </Box>
                         </Paper>
                       </Grid>
 
                       {/* Permisos con drag-and-drop */}
-                      <Grid item xs={9}>
+                      <Grid item xs={12} sm={8}>
                         <Paper
                           elevation={3}
                           sx={{
@@ -860,15 +1000,33 @@ useEffect(() => {
                             height: "100%",
                             borderRadius: 3,
                             bgcolor: "background.paper",
+                            border: "1px solid",
+                            borderColor: "divider",
                           }}
                         >
-                          <Typography variant="h6" gutterBottom>
+                          <Typography
+                            variant="h6"
+                            gutterBottom
+                            fontWeight={700}
+                          >
                             Permisos por Usuario
                           </Typography>
+                          {selectedUserId !== undefined && (
+                            <Box sx={{ mb: 1.5 }}>
+                              <Chip
+                                size="small"
+                                color="secondary"
+                                label={`Editando permisos de ${
+                                  selectedUsers.find(
+                                    (u) => u.id === selectedUserId,
+                                  )?.first_name || "usuario"
+                                }`}
+                              />
+                            </Box>
+                          )}
 
                           {selectedUserId !== undefined ? (
                             <>
-                             
                               <DragDropContext
                                 onDragEnd={(result: DropResult) => {
                                   const { source, destination } = result;
@@ -879,82 +1037,92 @@ useEffect(() => {
                                   )
                                     return;
 
-                                  const assigned =
-                                    userPermissions[selectedUserId] || [];
-                                  const allPermissions = PERMISSIONS.map(
-                                    (p) => p.code
+                                  const unique = (arr: string[]) =>
+                                    Array.from(new Set(arr));
+                                  const reorder = (
+                                    list: string[],
+                                    start: number,
+                                    end: number,
+                                  ) => {
+                                    const next = [...list];
+                                    const [moved] = next.splice(start, 1);
+                                    next.splice(end, 0, moved);
+                                    return next;
+                                  };
+
+                                  const assigned = unique(
+                                    userPermissions[selectedUserId] || [],
                                   );
-                                  const available = allPermissions.filter(
-                                    (code) => !assigned.includes(code)
+                                  const allPermissions = PERMISSIONS.map(
+                                    (p) => p.code,
+                                  );
+                                  const available = unique(
+                                    allPermissions.filter(
+                                      (code) => !assigned.includes(code),
+                                    ),
                                   );
 
-                                  const isDraggingSelf =
-                                    selectedUserId === user?.id;
+                                  if (
+                                    source.droppableId ===
+                                    destination.droppableId
+                                  ) {
+                                    if (source.droppableId === "assigned") {
+                                      const reorderedAssigned = reorder(
+                                        assigned,
+                                        source.index,
+                                        destination.index,
+                                      );
+                                      setUserPermissions((prev) => ({
+                                        ...prev,
+                                        [selectedUserId]: reorderedAssigned,
+                                      }));
+                                    }
+                                    return;
+                                  }
+
                                   const isRemovingFromSelf =
+                                    selectedUserId === user?.id &&
                                     source.droppableId === "assigned" &&
                                     destination.droppableId === "available";
 
-                                  if (isDraggingSelf && isRemovingFromSelf)
-                                    return;
+                                  if (isRemovingFromSelf) return;
 
-                                  let sourceList =
-                                    source.droppableId === "available"
-                                      ? [...available]
-                                      : [...assigned];
-                                  let destList =
-                                    destination.droppableId === "available"
-                                      ? [...available]
-                                      : [...assigned];
+                                  if (
+                                    source.droppableId === "available" &&
+                                    destination.droppableId === "assigned"
+                                  ) {
+                                    const moved = available[source.index];
+                                    if (!moved) return;
 
-                                  // Eliminar movedItem de sourceList
-                                  const [movedItem] = sourceList.splice(
-                                    source.index,
-                                    1
-                                  );
-
-                                  // Si movedItem ya está en destList, eliminarlo para evitar duplicados
-                                  const existingIndex =
-                                    destList.indexOf(movedItem);
-                                  if (existingIndex !== -1) {
-                                    destList.splice(existingIndex, 1);
-                                    // Si el source y destino son iguales (reordenamiento), y el elemento estaba antes,
-                                    // ajustar el índice destino porque ya removimos un elemento
-                                    if (
-                                      source.droppableId ===
-                                        destination.droppableId &&
-                                      existingIndex < destination.index
-                                    ) {
-                                      destList.splice(
-                                        destination.index - 1,
-                                        0,
-                                        movedItem
-                                      );
-                                    } else {
-                                      destList.splice(
-                                        destination.index,
-                                        0,
-                                        movedItem
-                                      );
-                                    }
-                                  } else {
-                                    destList.splice(
+                                    const nextAssigned = [...assigned];
+                                    nextAssigned.splice(
                                       destination.index,
                                       0,
-                                      movedItem
+                                      moved,
                                     );
+
+                                    setUserPermissions((prev) => ({
+                                      ...prev,
+                                      [selectedUserId]: unique(nextAssigned),
+                                    }));
+                                    return;
                                   }
 
-                                  const newAssigned =
-                                    destination.droppableId === "assigned"
-                                      ? destList
-                                      : source.droppableId === "assigned"
-                                        ? sourceList
-                                        : assigned;
+                                  if (
+                                    source.droppableId === "assigned" &&
+                                    destination.droppableId === "available"
+                                  ) {
+                                    const moved = assigned[source.index];
+                                    if (!moved) return;
 
-                                  setUserPermissions((prev) => ({
-                                    ...prev,
-                                    [selectedUserId]: newAssigned,
-                                  }));
+                                    const nextAssigned = assigned.filter(
+                                      (code) => code !== moved,
+                                    );
+                                    setUserPermissions((prev) => ({
+                                      ...prev,
+                                      [selectedUserId]: nextAssigned,
+                                    }));
+                                  }
                                 }}
                               >
                                 <Grid
@@ -964,7 +1132,8 @@ useEffect(() => {
                                 >
                                   <Grid
                                     item
-                                    xs={5.4}
+                                    xs={12}
+                                    md={5.5}
                                     sx={{
                                       height: "90%",
                                       display: "flex",
@@ -980,35 +1149,36 @@ useEffect(() => {
                                     <Droppable droppableId="available">
                                       {(provided, snapshot) => (
                                         <Box
-                                        ref={provided.innerRef}
-                                        {...provided.droppableProps}
-                                        sx={{
-                                          flexGrow: 1,
-                                          overflowY: "auto",
-                                          display: "flex",
-                                          flexDirection: "column",
-                                          gap: 1,
-                                          p: 1,
-                                          border: "1px dashed",
-                                          borderColor: (theme) =>
-                                            snapshot.isDragging
-                                              ? theme.palette.primary.main
-                                              : theme.palette.divider,
-                                          borderRadius: 2,
-                                          bgcolor: (theme) =>
-                                            snapshot.isDragging
-                                              ? theme.palette.action.hover
-                                              : theme.palette.background
-                                                  .default,
-                                        }}
-                                      >
+                                          ref={provided.innerRef}
+                                          {...provided.droppableProps}
+                                          sx={{
+                                            flexGrow: 1,
+                                            minHeight: 280,
+                                            overflowY: "auto",
+                                            display: "flex",
+                                            flexDirection: "column",
+                                            gap: 1,
+                                            p: 1,
+                                            border: "1px dashed",
+                                            borderColor: (theme) =>
+                                              snapshot.isDraggingOver
+                                                ? theme.palette.primary.main
+                                                : theme.palette.divider,
+                                            borderRadius: 2,
+                                            bgcolor: (theme) =>
+                                              snapshot.isDraggingOver
+                                                ? theme.palette.action.hover
+                                                : theme.palette.background
+                                                    .default,
+                                          }}
+                                        >
                                           {PERMISSIONS.filter(
                                             (p) =>
                                               !(
                                                 userPermissions[
                                                   selectedUserId
                                                 ] || []
-                                              ).includes(p.code)
+                                              ).includes(p.code),
                                           ).map((perm, index) => (
                                             <Draggable
                                               key={perm.code}
@@ -1017,120 +1187,6 @@ useEffect(() => {
                                             >
                                               {(provided, snapshot) => (
                                                 <Box
-                                                ref={provided.innerRef}
-                                                {...provided.draggableProps}
-                                                {...provided.dragHandleProps}
-                                                sx={{
-                                                  padding: 1,
-                                                  borderRadius: 2,
-                                                  bgcolor: (theme) =>
-                                                    snapshot.isDragging
-                                                      ? theme.palette.primary
-                                                          .light
-                                                      : theme.palette.mode ===
-                                                          "light"
-                                                        ? "grey.100"
-                                                        : "grey.800",
-                                                  boxShadow: snapshot.isDragging
-                                                    ? 3
-                                                    : 1,
-                                                  cursor: "grab",
-                                                  fontWeight: 500,
-                                                  userSelect: "none",
-                                                }}
-                                              >
-                                                {perm.label}
-                                              </Box>
-                                            )}
-                                          </Draggable>
-                                        ))}
-                                        {provided.placeholder}
-                                      </Box>
-                                      )}
-                                    </Droppable>
-                                  </Grid>
-
-      {/* Separador */}
-                                 <Grid item xs={1}>
-                                   <Box
-                                    sx={{
-                                      display: "flex",
-                                      justifyContent: "center",
-                                      height: "100%",
-                                    }}
-                                  >
-                                    <Box
-                                      sx={{
-                                        background: (theme) =>
-                                          theme.palette.mode === "light"
-                                            ? "grey.200"
-                                            : "grey.700",
-                                        width: "10px",
-                                        height: "100%",
-                                        borderRadius: "5px",
-                                      }}
-                                    />
-                                  </Box>
-                                </Grid>
-
-
-
-                                  <Grid
-                                  item
-                                  xs={5.4}
-                                  sx={{
-                                    height: "90%",
-                                    display: "flex",
-                                    flexDirection: "column",
-                                  }}
-                                >
-                                    <Typography
-                                      variant="subtitle2"
-                                      gutterBottom
-                                    >
-                                      Permisos asignados
-                                    </Typography>
-
-                                    <Droppable droppableId="assigned">
-                                      {(provided, snapshot) => (
-                                      <Box
-                                        ref={provided.innerRef}
-                                        {...provided.droppableProps}
-                                        sx={{
-                                          flexGrow: 1,
-                                          overflowY: "auto",
-                                          display: "flex",
-                                          flexDirection: "column",
-                                          gap: 1,
-                                          p: 1,
-                                          border: "1px dashed",
-                                          borderColor: (theme) =>
-                                            snapshot.isDragging
-                                              ? theme.palette.success.main
-                                              : theme.palette.divider,
-                                          borderRadius: 2,
-                                          bgcolor: (theme) =>
-                                            snapshot.isDragging
-                                              ? theme.palette.action.hover
-                                              : theme.palette.background
-                                                  .default,
-                                        }}
-                                      >
-                                          {(
-                                            userPermissions[selectedUserId] ||
-                                            []
-                                          ).map((permCode, index) => {
-                                            const perm = PERMISSIONS.find(
-                                              (p) => p.code === permCode
-                                            );
-                                            return (
-                                              <Draggable
-                                                key={permCode}
-                                                draggableId={permCode}
-                                                index={index}
-                                              >
-                                                {(provided, snapshot) => (
-                                                    <Box
                                                   ref={provided.innerRef}
                                                   {...provided.draggableProps}
                                                   {...provided.dragHandleProps}
@@ -1139,12 +1195,12 @@ useEffect(() => {
                                                     borderRadius: 2,
                                                     bgcolor: (theme) =>
                                                       snapshot.isDragging
-                                                        ? theme.palette.success
+                                                        ? theme.palette.primary
                                                             .light
                                                         : theme.palette.mode ===
                                                             "light"
-                                                          ? "white"
-                                                          : "grey.900",
+                                                          ? "grey.100"
+                                                          : "grey.800",
                                                     boxShadow:
                                                       snapshot.isDragging
                                                         ? 3
@@ -1154,8 +1210,125 @@ useEffect(() => {
                                                     userSelect: "none",
                                                   }}
                                                 >
-                                                  {perm?.label}
+                                                  {perm.label}
                                                 </Box>
+                                              )}
+                                            </Draggable>
+                                          ))}
+                                          {provided.placeholder}
+                                        </Box>
+                                      )}
+                                    </Droppable>
+                                  </Grid>
+
+                                  {/* Separador */}
+                                  <Grid item xs={12} md={1}>
+                                    <Box
+                                      sx={{
+                                        display: "flex",
+                                        justifyContent: "center",
+                                        alignItems: "center",
+                                        height: { xs: "16px", md: "100%" },
+                                      }}
+                                    >
+                                      <Box
+                                        sx={{
+                                          background: (theme) =>
+                                            theme.palette.mode === "light"
+                                              ? "grey.200"
+                                              : "grey.700",
+                                          width: { xs: "100%", md: "10px" },
+                                          height: { xs: "4px", md: "100%" },
+                                          borderRadius: "999px",
+                                        }}
+                                      />
+                                    </Box>
+                                  </Grid>
+
+                                  <Grid
+                                    item
+                                    xs={12}
+                                    md={5.5}
+                                    sx={{
+                                      height: "90%",
+                                      display: "flex",
+                                      flexDirection: "column",
+                                    }}
+                                  >
+                                    <Typography
+                                      variant="subtitle2"
+                                      gutterBottom
+                                    >
+                                      Permisos asignados
+                                    </Typography>
+
+                                    <Droppable droppableId="assigned">
+                                      {(provided, snapshot) => (
+                                        <Box
+                                          ref={provided.innerRef}
+                                          {...provided.droppableProps}
+                                          sx={{
+                                            flexGrow: 1,
+                                            minHeight: 280,
+                                            overflowY: "auto",
+                                            display: "flex",
+                                            flexDirection: "column",
+                                            gap: 1,
+                                            p: 1,
+                                            border: "1px dashed",
+                                            borderColor: (theme) =>
+                                              snapshot.isDraggingOver
+                                                ? theme.palette.success.main
+                                                : theme.palette.divider,
+                                            borderRadius: 2,
+                                            bgcolor: (theme) =>
+                                              snapshot.isDraggingOver
+                                                ? theme.palette.action.hover
+                                                : theme.palette.background
+                                                    .default,
+                                          }}
+                                        >
+                                          {(
+                                            userPermissions[selectedUserId] ||
+                                            []
+                                          ).map((permCode, index) => {
+                                            const perm = PERMISSIONS.find(
+                                              (p) => p.code === permCode,
+                                            );
+                                            return (
+                                              <Draggable
+                                                key={permCode}
+                                                draggableId={permCode}
+                                                index={index}
+                                              >
+                                                {(provided, snapshot) => (
+                                                  <Box
+                                                    ref={provided.innerRef}
+                                                    {...provided.draggableProps}
+                                                    {...provided.dragHandleProps}
+                                                    sx={{
+                                                      padding: 1,
+                                                      borderRadius: 2,
+                                                      bgcolor: (theme) =>
+                                                        snapshot.isDragging
+                                                          ? theme.palette
+                                                              .success.light
+                                                          : theme.palette
+                                                                .mode ===
+                                                              "light"
+                                                            ? "white"
+                                                            : "grey.900",
+                                                      boxShadow:
+                                                        snapshot.isDragging
+                                                          ? 3
+                                                          : 1,
+                                                      cursor: "grab",
+                                                      fontWeight: 500,
+                                                      userSelect: "none",
+                                                    }}
+                                                  >
+                                                    {perm?.label}
+                                                  </Box>
                                                 )}
                                               </Draggable>
                                             );
@@ -1169,9 +1342,10 @@ useEffect(() => {
                               </DragDropContext>
                             </>
                           ) : (
-                            <Typography variant="body2">
-                              Seleccione un usuario para ver sus permisos
-                            </Typography>
+                            <Alert severity="info" variant="outlined">
+                              Seleccione un usuario para ver y editar sus
+                              permisos.
+                            </Alert>
                           )}
                         </Paper>
                       </Grid>
@@ -1183,26 +1357,15 @@ useEffect(() => {
           );
         }}
       </Formik>
+
+      <ModalImportGroup
+        open={openGroupImport}
+        onClose={() => setOpenGroupImport(false)}
+        myGroups={myGroups}
+        onImportGroup={handleImportGroup}
+      />
     </Box>
   );
 };
 
 export default ProjectForm;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
